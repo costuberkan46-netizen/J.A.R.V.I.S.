@@ -203,6 +203,8 @@ async def doctor(args: argparse.Namespace) -> int:
 
     if missing and args.pull:
         for model, counted in missing:
+            if not counted:  # erst in einer späteren Phase nötig -> nicht nachfragen
+                continue
             ans = input(c("yellow", f"  Modell '{model}' jetzt herunterladen? [j/N] ")).strip().lower()
             if ans in {"j", "ja", "y"} and await _pull(s.ollama_url, model) and counted:
                 problems -= 1

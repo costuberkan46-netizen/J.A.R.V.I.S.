@@ -17,6 +17,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   „Auslastung“ vorgelesen hatte.
 
 ### Geändert
+- `doctor --pull` fragt nicht mehr nach Modellen, die erst in späteren Phasen gebraucht werden (Vision).
 - Persönlichkeit: strengere Regeln gegen Chatbot-Stil (keine Listen/Rückfragen ohne Anlass), Statusberichte nennen
   Auffälligkeiten zuerst, Stilbeispiele aus der Vision als Orientierung.
 - Einrichtungsskript wartet am Ende auf Enter, damit das Fenster nicht sofort schließt.

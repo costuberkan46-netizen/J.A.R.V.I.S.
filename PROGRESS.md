@@ -1,0 +1,65 @@
+# Fortschritt
+
+Stand: 06.12.2026 · Version 0.1.0 · Phase 1 implementiert
+
+## Wie getestet wurde
+Entwickelt in einer Linux-Cloud-Umgebung von Claude Code. Der Windows-PC des Nutzers war dabei nicht
+verbunden, und Ollama ließ sich dort nicht installieren. Deshalb:
+- **40 automatische Tests** (`pytest`): Router, Gedächtnis, Werkzeuge und Sicherheit (echte Datei-, Shell-
+  und Python-Ausführung), Agentenschleife, Anbieter-Protokolle (gegen nachgebildete Ollama-, Anthropic- und
+  OpenAI-Antwortformate), Server inkl. WebSocket mit Bestätigungsdialog. Alle bestanden.
+- **End-to-End über HTTP** gegen einen nachgebauten Ollama-Server: `doctor` (inkl. VRAM-Prüfung in beiden
+  Fällen), CLI-Chat mit echtem Tool-Aufruf (`get_datetime`) und gestreamter Antwort, Rückfall auf
+  Volltextsuche bei fehlendem Embedding-Modell.
+- **HUD im echten Browser** (Chromium/Playwright): lädt ohne Konsolenfehler, Live-CPU/RAM/Datenträger,
+  WebSocket verbunden, ehrliche Fehlermeldung ohne Modell.
+
+**Noch nicht geprüft:** Antwortqualität und Persönlichkeit mit echten Modellen (qwen3), Tool-Calling-
+Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-spezifische Pfade
+(`os.startfile`, PowerShell, `setup_windows.ps1`, `.bat`-Dateien), Claude/OpenAI mit echten Schlüsseln.
+
+## Funktioniert (getestet)
+| Bereich | Stand |
+|---|---|
+| Anbieter Ollama / OpenAI-kompatibel / Anthropic | Streaming, Tool-Calls, Fehlerbehandlung (Protokolltests) |
+| Router | Einstufung, Begründungen, Ausweichkette, Cloud-Richtlinie |
+| Agentenschleife | Mehrschritt-Tools, Ergebnis zurück ans Modell, Schrittlimit, Ausweichmodell bei Ausfall, `<think>`-Filter |
+| Gedächtnis | Speichern, Duplikaterkennung, semantische + Volltextsuche, Bearbeiten, Löschen, Export/Import, Persistenz |
+| Werkzeuge | system_status, list_processes, network_status, get_datetime, list_directory, find_files, read_file, write_file (mit Rücklese-Prüfung + Backup), create_directory, move_path, run_shell, run_python, remember, recall, update_memory, forget |
+| Sicherheit | Stufen 1–4, dynamische Stufen, Bestätigung + Timeout, Not-Aus, Audit-Log mit Schwärzung |
+| Server/HUD | Token-Auth, REST, WebSocket, Bestätigungsdialog, Abbruch, Not-Aus, Live-Systemdaten |
+| CLI | chat, serve, doctor (+ --pull, GPU-Prüfung), memory, killswitch |
+
+## Implementiert, aber nur teilweise getestet
+- `open` / `close_application`: ohne automatischen Test (würden echte Programme starten/beenden); Windows-Weg (`os.startfile`) ungetestet.
+- `fetch_url`: HTML→Text-Umwandlung vorhanden; kein automatischer Test gegen echte Seiten.
+- `setup_windows.ps1`, `start_jarvis.bat`, `jarvis_chat.bat`: geschrieben, auf Windows ungetestet.
+- `scripts/bench.py`: lauffähig, braucht echte Modelle für sinnvolle Werte.
+
+## Bekannte Probleme / Einschränkungen
+- **AMD + Ollama unter Windows:** RDNA 4 (RX 9060 XT) wird von Ollamas ROCm-Build laut Berichten nicht
+  zuverlässig genutzt → ggf. `OLLAMA_VULKAN=1` (siehe README). `doctor` erkennt CPU-Rückfall.
+- Router ist eine Heuristik; Fehleinstufungen möglich (manuell: Stufenwahl im HUD bzw. `/stufe`).
+- Gesprächsverlauf speichert nur Text, keine Tool-Zwischenschritte → „Mach das nochmal“ funktioniert,
+  solange die Antwort beschreibt, was getan wurde.
+- Lokale Modelle ohne natives Tool-Calling (z. B. manche Llama-Varianten) können keine Werkzeuge nutzen.
+- Keine Websuche (nur konkrete URLs), keine PDF-Auswertung, keine GPU-/Temperaturwerte unter Windows.
+- Gedächtnis verhindert das Speichern von Passwörtern nur per Anweisung, nicht technisch.
+- Sprache, Vision, Eigeninitiative, 3D: noch nicht begonnen (Phasen 2, 6, 7, 8).
+
+## Nächste Schritte
+1. Auf dem Windows-PC: `scripts\setup_windows.ps1` ausführen, `doctor` grün bekommen, `scripts/bench.py`
+   laufen lassen → Ergebnisse hier eintragen.
+2. Persönlichkeit mit echten Antworten feinjustieren (Beispiel-Dialoge prüfen).
+3. Phase 2 beginnen mit STT-/TTS-Messung auf der RX 9060 XT.
+
+## Messwerte
+(noch keine – werden nach dem ersten `bench.py`-Lauf auf dem Zielsystem eingetragen)
+
+| Messgröße | Ziel | Ist |
+|---|---|---|
+| TTFT fast (qwen3:8b) | < 800 ms | – |
+| TTFT smart (qwen3:14b) | < 2 s | – |
+| Tool-Erfolg einfacher Auftrag | 100 % | – |
+| Gedächtnis recall@1 (Testset) | ≥ 0,8 | – |
+| RAM J.A.R.V.I.S.-Prozess | < 300 MB | – |

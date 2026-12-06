@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>J.A.R.V.I.S.</title>
+<style>
+  :root {
+    --bg: #03080d; --panel: rgba(8, 28, 40, .55); --line: rgba(64, 224, 255, .22);
+    --cyan: #3fe0ff; --cyan-dim: #1b8fa8; --text: #cdefff; --muted: #6a9bb0;
+    --warn: #ffb547; --err: #ff5a5a; --ok: #5dffb0;
+    --mono: "Cascadia Mono", "JetBrains Mono", Consolas, ui-monospace, monospace;
+    --sans: "Segoe UI Variable", "Segoe UI", "Inter", system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; background: radial-gradient(ellipse at 50% 30%, #072233 0%, var(--bg) 60%); color: var(--text); font-family: var(--sans); }
+  body::before { content: ""; position: fixed; inset: 0; pointer-events: none;
+    background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+    background-size: 48px 48px; opacity: .12; mask-image: radial-gradient(ellipse at center, #000 30%, transparent 80%); }
+  .app { display: grid; grid-template-columns: 300px 1fr 300px; grid-template-rows: auto 1fr; gap: 14px; height: 100%; padding: 14px; }
+  header { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; letter-spacing: .32em; font-size: 13px; color: var(--cyan); }
+  header .title { font-weight: 600; }
+  header .meta { font-family: var(--mono); letter-spacing: .08em; color: var(--muted); display: flex; gap: 18px; align-items: center; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; backdrop-filter: blur(6px); padding: 14px; position: relative; overflow: hidden; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 14px; height: 14px; border-color: var(--cyan); border-style: solid; }
+  .panel::before { top: -1px; left: -1px; border-width: 2px 0 0 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-width: 0 2px 2px 0; }
+  .panel h2 { margin: 0 0 12px; font-size: 11px; font-weight: 600; letter-spacing: .28em; color: var(--cyan-dim); text-transform: uppercase; }
+  .col { display: flex; flex-direction: column; gap: 14px; min-height: 0; }
+  .gauge { display: grid; grid-template-columns: 72px 1fr; gap: 12px; align-items: center; margin-bottom: 12px; }
+  .gauge svg { width: 72px; height: 72px; transform: rotate(-90deg); }
+  .gauge .v { font-family: var(--mono); font-size: 20px; color: var(--cyan); }
+  .gauge .l { font-size: 11px; color: var(--muted); letter-spacing: .14em; }
+  .kv { display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; font-family: var(--mono); font-size: 12px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  .bar { height: 4px; background: rgba(63,224,255,.12); margin: 3px 0 8px; grid-column: 1 / -1; }
+  .bar i { display: block; height: 100%; background: var(--cyan); transition: width .6s; }
+  .bar.hot i { background: var(--warn); }
+  .center { display: grid; grid-template-rows: 280px 1fr auto; gap: 14px; min-height: 0; }
+  .core { display: flex; align-items: center; justify-content: center; position: relative; }
+  .core svg { width: 260px; height: 260px; overflow: visible; }
+  .ring { fill: none; stroke: var(--cyan); transform-origin: 130px 130px; }
+  .r1 { stroke-width: 2; stroke-dasharray: 4 10; opacity: .7; animation: spin 24s linear infinite; }
+  .r2 { stroke-width: 6; stroke-dasharray: 120 40 30 40; opacity: .45; animation: spin 14s linear infinite reverse; }
+  .r3 { stroke-width: 1; opacity: .5; }
+  .r4 { stroke-width: 3; stroke-dasharray: 2 6; opacity: .9; animation: spin 8s linear infinite; }
+  .orb { fill: url(#g); transform-origin: 130px 130px; transition: transform .25s; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  .state-label { position: absolute; bottom: 4px; font-family: var(--mono); letter-spacing: .4em; font-size: 12px; color: var(--cyan); text-transform: uppercase; }
+  body[data-state="thinking"] .r2, body[data-state="executing"] .r2 { animation-duration: 2.5s; opacity: .8; }
+  body[data-state="thinking"] .orb { animation: pulse 1.2s ease-in-out infinite; }
+  body[data-state="executing"] { --cyan: #7af0ff; }
+  body[data-state="speaking"] .r4 { animation-duration: 1.6s; }
+  body[data-state="warning"] { --cyan: var(--warn); }
+  body[data-state="error"] { --cyan: var(--err); }
+  body[data-kill="1"] { --cyan: var(--err); }
+  #log { overflow-y: auto; display: flex; flex-direction: column; gap: 12px; padding-right: 6px; }
+  .msg { max-width: 92%; line-height: 1.5; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.user { align-self: flex-end; color: var(--muted); text-align: right; }
+  .msg.jarvis { align-self: flex-start; }
+  .msg.jarvis::before { content: "JARVIS"; display: block; font-size: 10px; letter-spacing: .3em; color: var(--cyan-dim); margin-bottom: 2px; }
+  .msg.sys { align-self: center; font-family: var(--mono); font-size: 11px; color: var(--muted); }
+  .msg.sys.err { color: var(--err); }
+  .msg code { font-family: var(--mono); background: rgba(63,224,255,.08); padding: 0 4px; }
+  form { display: flex; gap: 10px; }
+  input[type=text] { flex: 1; background: rgba(0,0,0,.35); border: 1px solid var(--line); color: var(--text); padding: 12px 14px; font: inherit; border-radius: 3px; outline: none; }
+  input[type=text]:focus { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset; }
+  button { background: transparent; border: 1px solid var(--cyan-dim); color: var(--cyan); padding: 0 16px; font: 600 11px var(--sans); letter-spacing: .2em; text-transform: uppercase; border-radius: 3px; cursor: pointer; min-height: 40px; }
+  button:hover { background: rgba(63,224,255,.08); }
+  button.danger { border-color: var(--err); color: var(--err); }
+  select { background: rgba(0,0,0,.35); color: var(--text); border: 1px solid var(--line); font: 12px var(--mono); border-radius: 3px; }
+  .feed { font-family: var(--mono); font-size: 11px; display: flex; flex-direction: column; gap: 6px; overflow-y: auto; max-height: 100%; }
+  .feed .ok { color: var(--ok); } .feed .bad { color: var(--err); } .feed .run { color: var(--cyan); }
+  dialog { background: #061722; color: var(--text); border: 1px solid var(--warn); border-radius: 4px; max-width: 560px; }
+  dialog::backdrop { background: rgba(0,0,0,.6); }
+  dialog pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: rgba(0,0,0,.35); padding: 10px; max-height: 300px; overflow: auto; }
+  dialog h3 { margin: 0 0 8px; color: var(--warn); letter-spacing: .2em; font-size: 12px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); display: inline-block; }
+  .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
+  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; } .side { display: none; } }
+</style>
+</head>
+<body data-state="standby">
+<div class="app">
+  <header>
+    <div class="title">J.A.R.V.I.S. <span style="color:var(--muted)">// CORE</span></div>
+    <div class="meta">
+      <span id="clock">--:--:--</span>
+      <span><span class="dot" id="conn"></span> LINK</span>
+      <span id="model">MODEL —</span>
+    </div>
+  </header>
+
+  <aside class="col side">
+    <section class="panel">
+      <h2>System</h2>
+      <div class="gauge"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(63,224,255,.12)" stroke-width="3"/><circle id="cpuArc" cx="18" cy="18" r="15.9" fill="none" stroke="var(--cyan)" stroke-width="3" stroke-dasharray="0 100"/></svg><div><div class="v" id="cpuV">--%</div><div class="l">PROZESSOR</div></div></div>
+      <div class="gauge"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(63,224,255,.12)" stroke-width="3"/><circle id="ramArc" cx="18" cy="18" r="15.9" fill="none" stroke="var(--cyan)" stroke-width="3" stroke-dasharray="0 100"/></svg><div><div class="v" id="ramV">--%</div><div class="l" id="ramL">ARBEITSSPEICHER</div></div></div>
+      <div class="kv" id="sysKv"></div>
+    </section>
+    <section class="panel" style="flex:1;min-height:0">
+      <h2>Datenträger</h2>
+      <div class="kv" id="disks"></div>
+    </section>
+  </aside>
+
+  <main class="center">
+    <div class="core">
+      <svg viewBox="0 0 260 260">
+        <defs><radialGradient id="g"><stop offset="0" stop-color="#e8fbff"/><stop offset=".35" stop-color="var(--cyan)" stop-opacity=".85"/><stop offset="1" stop-color="var(--cyan)" stop-opacity="0"/></radialGradient></defs>
+        <circle class="ring r1" cx="130" cy="130" r="122"/>
+        <circle class="ring r2" cx="130" cy="130" r="100"/>
+        <circle class="ring r3" cx="130" cy="130" r="84"/>
+        <circle class="ring r4" cx="130" cy="130" r="70"/>
+        <circle class="orb" id="orb" cx="130" cy="130" r="46"/>
+      </svg>
+      <div class="state-label" id="stateLabel">Standby</div>
+    </div>
+    <section class="panel" id="log"></section>
+    <form id="form">
+      <select id="tier" title="Modellstufe"><option value="">AUTO</option><option value="fast">FAST</option><option value="smart">SMART</option><option value="cloud">CLOUD</option></select>
+      <input id="input" type="text" placeholder="Ihre Anweisung, Sir …" autocomplete="off" autofocus>
+      <button type="submit">Senden</button>
+      <button type="button" id="stop">Stopp</button>
+    </form>
+  </main>
+
+  <aside class="col side">
+    <section class="panel">
+      <h2>Kern</h2>
+      <div class="kv" id="core"></div>
+      <div style="display:flex;gap:8px;margin-top:12px">
+        <button class="danger" id="kill" style="flex:1">Not-Aus</button>
+        <button id="newConv" style="flex:1">Neu</button>
+      </div>
+    </section>
+    <section class="panel" style="flex:1;min-height:0;display:flex;flex-direction:column">
+      <h2>Aktivität</h2>
+      <div class="feed" id="feed"></div>
+    </section>
+  </aside>
+</div>
+
+<dialog id="confirm">
+  <h3>BESTÄTIGUNG ERFORDERLICH · STUFE <span id="cLevel"></span></h3>
+  <div id="cSummary" style="margin-bottom:8px"></div>
+  <pre id="cArgs"></pre>
+  <div style="display:flex;gap:10px;justify-content:flex-end">
+    <button class="danger" id="cNo">Ablehnen</button>
+    <button id="cYes">Ausführen</button>
+  </div>
+</dialog>
+
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get("token")) { localStorage.setItem("jarvisToken", params.get("token")); history.replaceState(null, "", location.pathname); }
+const TOKEN = localStorage.getItem("jarvisToken") || "";
+const $ = (id) => document.getElementById(id);
+const STATES = { standby: "Standby", thinking: "Denke nach", speaking: "Antworte", executing: "Führe aus", warning: "Warnung", error: "Fehler", listening: "Höre zu" };
+let ws, current = null, confirmQueue = [];
+
+function setState(s) { document.body.dataset.state = s; $("stateLabel").textContent = STATES[s] || s; }
+function esc(s) { return s.replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c])); }
+function fmt(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+function add(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = fmt(text); $("log").appendChild(d); $("log").scrollTop = 1e9; return d; }
+function feed(cls, text) { const d = document.createElement("div"); d.className = cls; d.textContent = new Date().toLocaleTimeString() + "  " + text; $("feed").prepend(d); }
+
+function connect() {
+  if (!TOKEN) { add("sys err", "Kein Zugangstoken. Öffnen Sie die Adresse, die beim Start von J.A.R.V.I.S. angezeigt wird (…/?token=…)."); return; }
+  ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws?token=" + encodeURIComponent(TOKEN));
+  ws.onopen = () => $("conn").classList.add("on");
+  ws.onclose = (e) => { $("conn").classList.remove("on"); if (e.code === 4401) { add("sys err", "Token ungültig."); return; } setTimeout(connect, 2000); };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+}
+
+function handle(m) {
+  switch (m.type) {
+    case "hello": document.body.dataset.kill = m.killswitch ? "1" : "0"; break;
+    case "state": setState(m.state); break;
+    case "route": $("model").textContent = "MODEL " + m.model + " · " + m.tier.toUpperCase(); feed("run", "Routing → " + m.model + " (" + m.reasons.join(", ") + ")"); break;
+    case "text": if (!current) current = add("jarvis", ""); current.dataset.raw = (current.dataset.raw || "") + m.delta; current.innerHTML = fmt(current.dataset.raw); $("log").scrollTop = 1e9; break;
+    case "tool_start": feed("run", "▶ " + m.name + " " + JSON.stringify(m.arguments).slice(0, 120)); current = null; break;
+    case "tool_end": feed(m.ok ? "ok" : "bad", (m.ok ? "✓ " : "✗ ") + m.name + (m.error ? " – " + m.error.slice(0, 140) : "") + (m.duration_ms ? " (" + m.duration_ms + " ms)" : "")); break;
+    case "confirm_request": confirmQueue.push(m); if (!$("confirm").open) nextConfirm(); break;
+    case "notice": add("sys", m.message); break;
+    case "error": add("sys err", m.message); setState("error"); setTimeout(() => setState("standby"), 2500); break;
+    case "killswitch": document.body.dataset.kill = m.engaged ? "1" : "0"; add("sys" + (m.engaged ? " err" : ""), m.engaged ? "NOT-AUS AKTIV – nur lesende Aktionen." : "Not-Aus aufgehoben."); refreshCore(); break;
+    case "done": current = null; if (m.metrics) feed("ok", "Fertig: " + (m.metrics.ttft_ms ?? "–") + " ms bis erstes Wort, " + Math.round(m.metrics.total_ms) + " ms gesamt"); break;
+  }
+}
+
+function nextConfirm() {
+  const m = confirmQueue.shift(); if (!m) return;
+  setState("warning");
+  $("cLevel").textContent = m.level; $("cSummary").textContent = m.summary; $("cArgs").textContent = JSON.stringify(m.arguments, null, 2);
+  const answer = (ok) => { ws.send(JSON.stringify({ type: "confirm", id: m.id, approve: ok })); $("confirm").close(); setState("executing"); feed(ok ? "ok" : "bad", (ok ? "Freigegeben: " : "Abgelehnt: ") + m.tool); nextConfirm(); };
+  $("cYes").onclick = () => answer(true); $("cNo").onclick = () => answer(false);
+  $("confirm").showModal();
+}
+$("confirm").addEventListener("cancel", (e) => { e.preventDefault(); $("cNo").click(); });
+
+$("form").onsubmit = (e) => {
+  e.preventDefault(); const t = $("input").value.trim(); if (!t || !ws || ws.readyState !== 1) return;
+  add("user", t); current = null; ws.send(JSON.stringify({ type: "message", text: t, tier: $("tier").value || null })); $("input").value = "";
+};
+$("stop").onclick = () => ws && ws.send(JSON.stringify({ type: "stop" }));
+$("newConv").onclick = () => { ws && ws.send(JSON.stringify({ type: "new_conversation" })); $("log").innerHTML = ""; };
+$("kill").onclick = () => ws && ws.send(JSON.stringify({ type: "killswitch", engage: document.body.dataset.kill !== "1" }));
+
+async function api(path) { const r = await fetch(path, { headers: { Authorization: "Bearer " + TOKEN } }); if (!r.ok) throw new Error(r.status); return r.json(); }
+function arc(id, pct) { $(id).setAttribute("stroke-dasharray", Math.max(0, Math.min(100, pct)) + " 100"); }
+
+async function refreshSystem() {
+  try {
+    const s = await api("/api/system");
+    arc("cpuArc", s.cpu.percent); $("cpuV").textContent = Math.round(s.cpu.percent) + "%";
+    arc("ramArc", s.memory.percent); $("ramV").textContent = Math.round(s.memory.percent) + "%";
+    $("ramL").textContent = "RAM " + s.memory.used_gb + " / " + s.memory.total_gb + " GB";
+    const top = (s.top_processes || [])[0];
+    $("sysKv").innerHTML = `<span>Host</span><span>${esc(s.host)}</span><span>OS</span><span>${esc(s.os)}</span><span>Laufzeit</span><span>${s.uptime_h} h</span><span>Kerne</span><span>${s.cpu.cores_physical}/${s.cpu.cores_logical}</span>` + (top ? `<span>Top-Prozess</span><span>${esc(top.name)} ${top.cpu_percent}%</span>` : "") + `<span>GPU</span><span>${s.gpu ? "" : "nicht angebunden"}</span>`;
+    $("disks").innerHTML = s.disks.map(d => `<span>${esc(d.mount)}</span><span>${d.free_gb} GB frei</span><div class="bar ${d.used_percent > 90 ? "hot" : ""}"><i style="width:${d.used_percent}%"></i></div>`).join("");
+  } catch (e) { }
+}
+async function refreshCore() {
+  try {
+    const h = await api("/api/health");
+    const tiers = Object.entries(h.tiers).map(([k, v]) => `<span>${k.toUpperCase()}</span><span style="color:${v.available ? "var(--ok)" : "var(--muted)"}">${v.model ? esc(v.model) : "—"}</span>`).join("");
+    $("core").innerHTML = tiers + `<span>Gedächtnis</span><span>${h.memory.count} Einträge</span><span>Embeddings</span><span>${h.memory.embeddings === false ? "aus (Volltext)" : h.memory.embeddings ? "aktiv" : "ungetestet"}</span><span>Internet</span><span>${h.online ? "online" : "offline"}</span><span>Werkzeuge</span><span>${h.tools}</span><span>Not-Aus</span><span style="color:${h.killswitch ? "var(--err)" : "var(--ok)"}">${h.killswitch ? "AKTIV" : "bereit"}</span>`;
+    document.body.dataset.kill = h.killswitch ? "1" : "0";
+  } catch (e) { }
+}
+setInterval(() => { $("clock").textContent = new Date().toLocaleTimeString(); }, 1000);
+setInterval(refreshSystem, 2000); setInterval(refreshCore, 15000);
+refreshSystem(); refreshCore(); connect();
+</script>
+</body>
+</html>

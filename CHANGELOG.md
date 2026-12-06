@@ -11,6 +11,8 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 - `update.cmd`: Aktualisierung per Doppelklick (Git).
 
 ### Behoben
+- Server-Start bei bereits belegtem Port: verständliche Meldung statt Fehler 10048; Browser öffnet erst, wenn der
+  Server wirklich läuft.
 - „System Idle Process“ erschien mit über 1000 % CPU unter den Top-Prozessen; Prozess-CPU-Werte sind jetzt Anteile
   an der Gesamt-CPU.
 - Mehrdeutige Felder umbenannt (`uptime_since_boot_h`, `usage_percent`), nachdem das Modell die Laufzeit als

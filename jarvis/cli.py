@@ -126,7 +126,29 @@ async def chat(args: argparse.Namespace) -> None:
 
 
 # ---------------------------------------------------------------------- Server
-def serve(args: argparse.Namespace) -> None:
+def _port_in_use(host: str, port: int) -> bool:
+    import socket
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.settimeout(0.5)
+        return sock.connect_ex(("127.0.0.1" if host in {"0.0.0.0", "localhost"} else host, port)) == 0
+
+
+def _open_when_ready(url: str, host: str, port: int) -> None:
+    """Öffnet den Browser erst, wenn der Server wirklich antwortet."""
+    import threading
+    import time
+
+    def wait() -> None:
+        for _ in range(60):
+            if _port_in_use(host, port):
+                webbrowser.open(url)
+                return
+            time.sleep(0.25)
+    threading.Thread(target=wait, daemon=True).start()
+
+
+def serve(args: argparse.Namespace) -> int:
     import uvicorn
 
     from .server.app import create_app
@@ -134,14 +156,22 @@ def serve(args: argparse.Namespace) -> None:
     s = load_settings()
     host = args.host or s.host
     port = args.port or s.port
+    if _port_in_use(host, port):
+        print(c("red", f"Anschluss {port} ist bereits belegt – vermutlich läuft J.A.R.V.I.S. schon in einem anderen "
+                       "Fenster (z.B. aus einem anderen Projektordner)."))
+        print("Bitte das andere J.A.R.V.I.S.-Fenster schließen und erneut starten, oder in der .env einen anderen "
+              "JARVIS_PORT eintragen.")
+        return 1
     if host not in {"127.0.0.1", "localhost", "::1"}:
         print(c("yellow", f"Achtung: Server lauscht auf {host} – im Netzwerk erreichbar. Nur in vertrauenswürdigen "
                           "Netzen bzw. über VPN (z.B. Tailscale) verwenden."))
     url = f"http://{'127.0.0.1' if host in {'0.0.0.0', '::'} else host}:{port}/?token={s.api_token}"
     print(c("cyan", "J.A.R.V.I.S. HUD: ") + url)
+    print(c("dim", "Dieses Fenster offen lassen. Beenden mit Strg+C oder Fenster schließen."))
     if args.open:
-        webbrowser.open(url)
+        _open_when_ready(url, host, port)
     uvicorn.run(create_app(), host=host, port=port, log_level="warning")
+    return 0
 
 
 # ---------------------------------------------------------------------- Diagnose
@@ -364,7 +394,7 @@ def main(argv: list[str] | None = None) -> int:
             args.verbose = False
         asyncio.run(chat(args))
     elif args.cmd == "serve":
-        serve(args)
+        return serve(args)
     elif args.cmd == "doctor":
         return asyncio.run(doctor(args))
     elif args.cmd == "memory":

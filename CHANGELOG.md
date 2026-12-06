@@ -6,6 +6,9 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 ### Geändert
 - Einrichtungsskript wartet am Ende auf Enter, damit das Fenster nicht sofort schließt.
 - Terminalfenster tragen den Titel „J.A.R.V.I.S.“.
+- `doctor` misst jetzt die echte Generierungsgeschwindigkeit (Token/s → effektive Speicherbandbreite), weil der
+  VRAM-Anteil von Ollama bei RX-9000-Karten falsch „100 %“ melden kann. Zähler offener Punkte berücksichtigt
+  erfolgreiche Downloads.
 - Kurzbefehl `jarvis.cmd`; README-Befehle für PowerShell korrigiert (`.\` vor Pfaden war nötig).
 
 ## [0.1.0] – 2026-12-06 – Phase 1: Core Intelligence

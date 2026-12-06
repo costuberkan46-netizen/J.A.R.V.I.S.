@@ -175,7 +175,7 @@ async def doctor(args: argparse.Namespace) -> int:
         installed = None
         line(False, "Ollama", f"{e}. Installation: https://ollama.com/download/windows")
 
-    missing: list[str] = []
+    missing: list[tuple[str, bool]] = []  # (modell, zählt als offener Punkt)
     for label, ref in (("Schnelles Modell", s.model_fast), ("Starkes Modell", s.model_smart),
                        ("Vision-Modell (ab Phase 6)", s.model_vision), ("Embedding-Modell", s.embed_model),
                        ("Cloud-Modell", s.model_cloud)):
@@ -196,21 +196,21 @@ async def doctor(args: argparse.Namespace) -> int:
             line(True if ok else (None if later else False), f"{label}: {ref}",
                  "" if ok else f"ollama pull {model}")
             if not ok and installed is not None:
-                missing.append(model)
+                missing.append((model, not later))
         else:
             line(True if p.is_cloud else await p.has_model(model), f"{label}: {ref}",
                  f"Cloud, Richtlinie: {s.cloud_policy}" if p.is_cloud else "")
 
     if missing and args.pull:
-        for model in missing:
+        for model, counted in missing:
             ans = input(c("yellow", f"  Modell '{model}' jetzt herunterladen? [j/N] ")).strip().lower()
-            if ans in {"j", "ja", "y"}:
-                await _pull(s.ollama_url, model)
+            if ans in {"j", "ja", "y"} and await _pull(s.ollama_url, model) and counted:
+                problems -= 1
     elif missing:
         print(c("dim", "\n  Tipp: `python -m jarvis doctor --pull` lädt fehlende Modelle nach Rückfrage herunter."))
 
     if installed is not None:
-        await _check_gpu_offload(s.ollama_url, s.model_fast, line)
+        await _check_gpu(s.ollama_url, s.model_fast, line)
 
     line(None, "Not-Aus", "AKTIV" if s.killswitch_path.exists() else "bereit")
     line(None, "HUD-Zugang", f"http://{s.host}:{s.port}/?token=…  (Token in {s.data_dir / 'api_token'})")
@@ -235,11 +235,15 @@ def _detect_gpu() -> str:
         return ""
 
 
-async def _check_gpu_offload(base_url: str, fast_ref: str, line) -> None:
-    """Prüft über /api/ps, ob geladene Modelle tatsächlich im VRAM liegen.
+async def _check_gpu(base_url: str, fast_ref: str, line) -> None:
+    """Prüft, ob das schnelle Modell wirklich auf der Grafikkarte rechnet.
 
-    Hintergrund: Bei RDNA-4-Karten (RX 9060/9070) unter Windows fällt Ollama mit ROCm teils
-    unbemerkt auf die CPU zurück. size_vram == 0 entlarvt das zuverlässig.
+    1. VRAM-Anteil laut Ollama (/api/ps, size_vram).
+    2. Gemessene Geschwindigkeit. Der VRAM-Wert allein reicht nicht: Bei RX-9000-Karten unter
+       Windows meldet Ollama teils "100 % GPU", rechnet aber auf der CPU. Die Messung ist dagegen
+       physikalisch eindeutig: Pro erzeugtem Token muss das ganze Modell einmal gelesen werden,
+       also gilt effektive Speicherbandbreite ≈ Token/s × Modellgröße. Dual-Channel-DDR4 schafft
+       höchstens ~50 GB/s, die RX 9060 XT ~320 GB/s. Ab 80 GB/s rechnet sicher die GPU.
     """
     import httpx
 
@@ -247,28 +251,39 @@ async def _check_gpu_offload(base_url: str, fast_ref: str, line) -> None:
 
     try:
         _, model = split_model_ref(fast_ref)
-        async with httpx.AsyncClient(base_url=base_url, timeout=120) as client:
-            # Modell kurz laden (leere Anfrage lädt nur), dann Belegung abfragen.
-            await client.post("/api/generate", json={"model": model, "keep_alive": "5m"})
+        async with httpx.AsyncClient(base_url=base_url, timeout=180) as client:
+            r = await client.post("/api/generate", json={
+                "model": model, "prompt": "Zähle von 1 bis 60, nur die Zahlen mit Kommas.", "stream": False,
+                "think": False, "keep_alive": "5m", "options": {"num_predict": 96, "temperature": 0}})
+            r.raise_for_status()
+            gen = r.json()
             ps = (await client.get("/api/ps")).json().get("models", [])
     except Exception as e:
-        line(None, "GPU-Auslagerung", f"nicht prüfbar: {e}")
+        line(None, "GPU-Prüfung", f"nicht möglich: {e}")
         return
-    if not ps:
-        line(None, "GPU-Auslagerung", "kein Modell geladen")
+    entry = next((m for m in ps if m.get("name", "").split(":")[0] == model.split(":")[0]), ps[0] if ps else {})
+    size, vram = entry.get("size") or 0, entry.get("size_vram") or 0
+    pct = round(100 * vram / size) if size else 0
+    line(None if pct >= 90 else False, f"VRAM-Anteil {model}", f"{pct}% laut Ollama"
+         + ("" if pct >= 90 else " – Modell liegt (teilweise) im Arbeitsspeicher"))
+
+    count, dur = gen.get("eval_count") or 0, gen.get("eval_duration") or 0
+    if not count or not dur or not size:
+        line(None, "Geschwindigkeit", "keine Messwerte von Ollama erhalten")
         return
-    for m in ps:
-        size, vram = m.get("size") or 0, m.get("size_vram") or 0
-        pct = round(100 * vram / size) if size else 0
-        if pct >= 90:
-            line(True, f"GPU-Auslagerung {m.get('name')}", f"{pct}% im VRAM")
-        else:
-            line(False, f"GPU-Auslagerung {m.get('name')}",
-                 f"nur {pct}% im VRAM – Modell läuft (teilweise) auf der CPU. Bei RX 9000-Karten: "
-                 "Umgebungsvariable OLLAMA_VULKAN=1 setzen und Ollama neu starten (siehe README)")
+    tps = count / (dur / 1e9)
+    bw = tps * size / 1e9
+    detail = f"{tps:.1f} Token/s (≈ {bw:.0f} GB/s effektiv)"
+    if bw >= 80:
+        line(True, "Grafikkarte rechnet", detail)
+    elif bw < 50:
+        line(False, "Grafikkarte rechnet nicht", detail + " – das ist Prozessor-Tempo. Abhilfe: "
+             "OLLAMA_VULKAN=1 setzen und Ollama neu starten (siehe README)")
+    else:
+        line(None, "Grafikkarte unklar", detail + " – langsamer als erwartet, evtl. teilweise auf der CPU")
 
 
-async def _pull(base_url: str, model: str) -> None:
+async def _pull(base_url: str, model: str) -> bool:
     import httpx
 
     async with httpx.AsyncClient(timeout=None) as client:
@@ -280,7 +295,7 @@ async def _pull(base_url: str, model: str) -> None:
                 d = json.loads(ln)
                 if "error" in d:
                     print(c("red", f"    {d['error']}"))
-                    return
+                    return False
                 status = d.get("status", "")
                 if d.get("total") and d.get("completed"):
                     status += f" {d['completed'] * 100 // d['total']}%"
@@ -288,6 +303,7 @@ async def _pull(base_url: str, model: str) -> None:
                     print(f"\r    {status[:70]:<70}", end="", flush=True)
                     last = status
     print(c("green", f"\n    {model} installiert."))
+    return True
 
 
 # ---------------------------------------------------------------------- Gedächtnis

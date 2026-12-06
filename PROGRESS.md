@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 06.12.2026 · Version 0.1.0 · Phase 1 implementiert
+Stand: 06.12.2026 · Version 0.1.0 · Phase 1 implementiert, Validierung auf dem Zielsystem läuft
 
 ## Wie getestet wurde
 Entwickelt in einer Linux-Cloud-Umgebung von Claude Code. Der Windows-PC des Nutzers war dabei nicht
@@ -18,6 +18,17 @@ verbunden, und Ollama ließ sich dort nicht installieren. Deshalb:
 Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-spezifische Pfade
 (`os.startfile`, PowerShell, `setup_windows.ps1`, `.bat`-Dateien), Claude/OpenAI mit echten Schlüsseln.
 
+## Auf dem Zielsystem bestätigt (Windows 11, RX 9060 XT, 06.12.2026)
+- `setup_windows.ps1`: Python 3.12 gefunden, `.venv` angelegt, Abhängigkeiten installiert, `.env` angelegt.
+- **Alle 40 Tests bestehen unter Windows.**
+- `doctor`: GPU als „AMD Radeon RX 9060 XT“ erkannt; Ollama erreichbar (Nutzer hatte bereits `qwen3:8b`,
+  `qwen2.5:7b`, `llama3`); `qwen3:14b` und `bge-m3` per `--pull` installiert; `qwen3:8b` laut Ollama 100 % im VRAM.
+- `jarvis_chat.bat` startet den Chat.
+- Offen: Geschwindigkeitsmessung (Token/s) zur Bestätigung, dass wirklich die GPU rechnet; erste echte Gespräche;
+  HUD unter Windows; `bench.py`.
+- Gefundene Probleme beim Einrichten (behoben): PowerShell braucht `.\` vor relativen Pfaden (Anleitung
+  korrigiert, `jarvis.cmd` ergänzt); über die Explorer-Adresszeile gestartetes Setup schloss das Fenster sofort.
+
 ## Funktioniert (getestet)
 | Bereich | Stand |
 |---|---|
@@ -33,7 +44,7 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 ## Implementiert, aber nur teilweise getestet
 - `open` / `close_application`: ohne automatischen Test (würden echte Programme starten/beenden); Windows-Weg (`os.startfile`) ungetestet.
 - `fetch_url`: HTML→Text-Umwandlung vorhanden; kein automatischer Test gegen echte Seiten.
-- `setup_windows.ps1`, `start_jarvis.bat`, `jarvis_chat.bat`: geschrieben, auf Windows ungetestet.
+- `start_jarvis.bat` (HUD) auf Windows noch nicht bestätigt.
 - `scripts/bench.py`: lauffähig, braucht echte Modelle für sinnvolle Werte.
 
 ## Bekannte Probleme / Einschränkungen

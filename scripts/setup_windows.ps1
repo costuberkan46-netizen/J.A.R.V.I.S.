@@ -1,4 +1,4 @@
-# J.A.R.V.I.S. – Einrichtung unter Windows 11
+﻿# J.A.R.V.I.S. – Einrichtung unter Windows 11
 # Ausführen im Projektordner (Rechtsklick > "Mit PowerShell ausführen" oder):
 #   powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1
 # Das Skript fragt vor jeder Installation nach.

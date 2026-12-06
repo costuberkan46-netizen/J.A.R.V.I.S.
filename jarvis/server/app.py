@@ -20,6 +20,7 @@ from pydantic import BaseModel
 from ..core import Jarvis
 from ..security import ActionRequest
 from ..tools.system import snapshot
+from ..version import build_info
 
 STATIC = Path(__file__).parent / "static"
 
@@ -72,7 +73,7 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
     # ------------------------------------------------------------------ geschützt
     @app.get("/api/health", dependencies=[Depends(auth)])
     async def health() -> dict[str, Any]:
-        return await J().health()
+        return {**await J().health(), "build": build_info()}
 
     @app.get("/api/system", dependencies=[Depends(auth)])
     async def system() -> dict[str, Any]:
@@ -173,7 +174,7 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
             except Exception as e:  # pragma: no cover - Schutz gegen Abstürze der Sitzung
                 await send({"type": "error", "message": f"Interner Fehler: {type(e).__name__}: {e}"})
 
-        await send({"type": "hello", "killswitch": jarvis.guard.killswitch})
+        await send({"type": "hello", "killswitch": jarvis.guard.killswitch, "build": build_info()})
         try:
             while True:
                 msg = await socket.receive_json()

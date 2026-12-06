@@ -4,6 +4,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
 
 ## [Unreleased]
 ### Neu
+- Version, Commit und Projektordner werden beim Start und im HUD-Kopf angezeigt – erkennbar, welche Installation läuft.
 - GPU-Auslastung (je Engine) und Grafikspeicher unter Windows über WDDM-Leistungsindikatoren – herstellerunabhängig,
   ohne Zusatzsoftware. Im HUD und im Werkzeug `system_status`.
 - `system_status` liefert ausgewertete Auffälligkeiten (`findings`: volle Laufwerke, Speicher, Hitze, Akku);
@@ -19,6 +20,7 @@ Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionier
   „Auslastung“ vorgelesen hatte.
 
 ### Geändert
+- HUD bei schmalen Fenstern (< 1100 px): Systemspalte mit Warnungen bleibt sichtbar.
 - `doctor --pull` fragt nicht mehr nach Modellen, die erst in späteren Phasen gebraucht werden (Vision).
 - Persönlichkeit: strengere Regeln gegen Chatbot-Stil (keine Listen/Rückfragen ohne Anlass), Statusberichte nennen
   Auffälligkeiten zuerst, Stilbeispiele aus der Vision als Orientierung.

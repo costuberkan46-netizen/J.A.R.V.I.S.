@@ -53,3 +53,15 @@ def test_gpu_info_none_off_windows():
     import sys
     if sys.platform != "win32":
         assert gpu.gpu_info() is None
+
+
+def test_build_info_reads_git_commit():
+    import subprocess
+
+    from jarvis.version import build_info
+    b = build_info()
+    assert b["version"] and b["folder"]
+    head = subprocess.run(["git", "rev-parse", "--short=7", "HEAD"], capture_output=True, text=True,
+                          cwd=b["path"]).stdout.strip()
+    if head:  # nur prüfbar, wenn das Projekt ein Git-Checkout ist
+        assert b["commit"] == head

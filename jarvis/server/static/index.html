@@ -80,13 +80,15 @@
   .finding.high { color: var(--err); border-color: var(--err); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); display: inline-block; }
   .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
-  @media (max-width: 1100px) { .app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; } .side { display: none; } }
+  /* Schmale Fenster: Systemspalte bleibt sichtbar (Warnungen!), Kernspalte rechts entfällt. */
+  @media (max-width: 1100px) { .app { grid-template-columns: 250px 1fr; } .app > aside:last-of-type { display: none; } .center { grid-template-rows: 200px 1fr auto; } .core svg { width: 190px; height: 190px; } }
+  @media (max-width: 720px) { .app { grid-template-columns: 1fr; } .side { display: none; } }
 </style>
 </head>
 <body data-state="standby">
 <div class="app">
   <header>
-    <div class="title">J.A.R.V.I.S. <span style="color:var(--muted)">// CORE</span></div>
+    <div class="title">J.A.R.V.I.S. <span style="color:var(--muted)">// CORE</span> <span id="build" style="color:var(--muted);letter-spacing:.08em;font-family:var(--mono);font-size:11px"></span></div>
     <div class="meta">
       <span id="clock">--:--:--</span>
       <span><span class="dot" id="conn"></span> LINK</span>
@@ -179,7 +181,7 @@ function connect() {
 
 function handle(m) {
   switch (m.type) {
-    case "hello": document.body.dataset.kill = m.killswitch ? "1" : "0"; break;
+    case "hello": document.body.dataset.kill = m.killswitch ? "1" : "0"; if (m.build) $("build").textContent = "v" + m.build.version + (m.build.commit ? "+" + m.build.commit : "") + " · " + m.build.folder; break;
     case "state": setState(m.state); break;
     case "route": $("model").textContent = "MODEL " + m.model + " · " + m.tier.toUpperCase(); feed("run", "Routing → " + m.model + " (" + m.reasons.join(", ") + ")"); break;
     case "text": if (!current) current = add("jarvis", ""); current.dataset.raw = (current.dataset.raw || "") + m.delta; current.innerHTML = fmt(current.dataset.raw); $("log").scrollTop = 1e9; break;

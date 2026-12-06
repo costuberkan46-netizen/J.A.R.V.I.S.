@@ -38,7 +38,9 @@ async def chat(args: argparse.Namespace) -> None:
 
     jarvis = Jarvis()
     conv: int | None = None
-    print(c("cyan", "J.A.R.V.I.S.") + c("dim", f" v{__version__} – /hilfe für Befehle, /ende zum Beenden"))
+    from .version import build_label
+
+    print(c("cyan", "J.A.R.V.I.S.") + c("dim", f" {build_label()} – /hilfe für Befehle, /ende zum Beenden"))
 
     async def confirmer(req: ActionRequest) -> bool:
         print()
@@ -166,7 +168,10 @@ def serve(args: argparse.Namespace) -> int:
         print(c("yellow", f"Achtung: Server lauscht auf {host} – im Netzwerk erreichbar. Nur in vertrauenswürdigen "
                           "Netzen bzw. über VPN (z.B. Tailscale) verwenden."))
     url = f"http://{'127.0.0.1' if host in {'0.0.0.0', '::'} else host}:{port}/?token={s.api_token}"
-    print(c("cyan", "J.A.R.V.I.S. HUD: ") + url)
+    from .version import build_label
+
+    print(c("cyan", "J.A.R.V.I.S. ") + c("dim", build_label()))
+    print(c("cyan", "HUD: ") + url)
     print(c("dim", "Dieses Fenster offen lassen. Beenden mit Strg+C oder Fenster schließen."))
     if args.open:
         _open_when_ready(url, host, port)

@@ -14,6 +14,7 @@ Sprachausgabe hängen sich daran.
 from __future__ import annotations
 
 import asyncio
+import sys
 import time
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
@@ -155,8 +156,9 @@ class Jarvis:
         while candidates and not await self._cloud_allowed(candidates[0], conversation_id, confirmer):
             candidates.pop(0)
         if not candidates:
+            doctor = "jarvis.cmd doctor" if sys.platform == "win32" else "python -m jarvis doctor"
             msg = ("Ich erreiche derzeit kein Sprachmodell. Läuft Ollama, und sind die konfigurierten Modelle "
-                   "installiert? `python -m jarvis doctor` zeigt die Details.")
+                   f"installiert? `{doctor}` im Projektordner zeigt die Details.")
             self.memory.add_message(conversation_id, "assistant", msg, {"error": "no_model"})
             yield BrainEvent("error", {"message": msg, "code": "no_model"})
             yield BrainEvent("done", {"text": msg, "conversation_id": conversation_id})

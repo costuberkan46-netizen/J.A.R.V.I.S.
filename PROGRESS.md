@@ -1,6 +1,6 @@
 # Fortschritt
 
-Stand: 06.12.2026 · Version 0.1.0 · Phase 1 implementiert, Validierung auf dem Zielsystem läuft
+Stand: 06.12.2026 · Version 0.1.0 · Phase 1 implementiert, auf dem Zielsystem validiert (Windows 11, RX 9060 XT)
 
 ## Wie getestet wurde
 Entwickelt in einer Linux-Cloud-Umgebung von Claude Code. Der Windows-PC des Nutzers war dabei nicht
@@ -29,8 +29,11 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 - Erster echter Statusbericht (qwen3:8b) zeigte Mängel: Laufzeit als „Auslastung“ gedeutet, Leerlaufprozess mit
   1067 % CPU, Listenstil mit Rückfrage am Ende, das volle Laufwerk C: (98 %) nicht hervorgehoben → behoben bzw.
   Persona verschärft; Wirkung der Persona-Änderung muss am Zielsystem erneut geprüft werden.
-- GPU-Telemetrie (WDDM-Leistungsindikatoren) ist geschrieben und der Parser getestet, die PowerShell-Abfrage selbst
-  aber noch nicht auf dem Zielsystem bestätigt.
+- **GPU-Telemetrie unter Windows bestätigt:** HUD zeigt Auslastung (z. B. „4 % 3D“) und VRAM (9,2 / 15,9 GB).
+- **Statusbericht nach Persona-Überarbeitung bestätigt (qwen3:8b):** nennt zuerst das volle Laufwerk C: mit Zahl,
+  fasst den Rest in Fließtext zusammen, keine Liste, keine Rückfrage. Noch etwas nüchtern (kaum Humor, keine
+  Empfehlung zum vollen Laufwerk) – weiter beobachten.
+- **Update-Weg per Git bestätigt:** `git clone` nach `jarvis-system`, `update.cmd`, Build-Anzeige im HUD.
 - Offen: weitere echte Gespräche, `bench.py`.
 - Gefundene Probleme beim Einrichten (behoben): PowerShell braucht `.\` vor relativen Pfaden (Anleitung
   korrigiert, `jarvis.cmd` ergänzt); über die Explorer-Adresszeile gestartetes Setup schloss das Fenster sofort.

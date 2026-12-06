@@ -33,7 +33,7 @@ das Vulkan-Backend:
    [Environment]::SetEnvironmentVariable("OLLAMA_VULKAN", "1", "User")
    ```
 2. Ollama beenden (Rechtsklick auf das Lama-Symbol unten rechts → *Quit Ollama*) und neu starten.
-3. Prüfen: `.venv\Scripts\python.exe -m jarvis doctor` – die Zeile „GPU-Auslagerung“ sollte jetzt grün sein.
+3. Prüfen: im Projektordner in PowerShell `.\jarvis.cmd doctor` eingeben – die Zeile „GPU-Auslagerung“ sollte jetzt grün sein.
 
 Falls das nicht hilft: [LM Studio](https://lmstudio.ai) installieren (nutzt Vulkan), dort den lokalen
 Server starten und in `.env` eintragen:
@@ -44,12 +44,12 @@ JARVIS_MODEL_FAST=local:<Modellname aus LM Studio>
 
 ## Bedienung
 
-**HUD** (`start_jarvis.bat` oder `python -m jarvis serve --open`): Eingabe unten, Antwort wird live
+**HUD** (`start_jarvis.bat` oder `.\jarvis.cmd serve --open`): Eingabe unten, Antwort wird live
 gestreamt. Links echte Systemwerte, rechts Modellstatus, Gedächtnis und eine Aktivitätsliste aller
 Werkzeugaufrufe. Aktionen ab Stufe 3 öffnen einen Bestätigungsdialog. „Stopp“ bricht eine Antwort ab,
 „Not-Aus“ sperrt alle verändernden Aktionen.
 
-**Terminal** (`python -m jarvis chat -v`): Befehle `/status`, `/neu`, `/stufe fast|smart|cloud|auto`,
+**Terminal** (`jarvis_chat.bat` oder `.\jarvis.cmd chat -v`): Befehle `/status`, `/neu`, `/stufe fast|smart|cloud|auto`,
 `/merken <text>`, `/gedächtnis [suche]`, `/vergessen <id>`, `/notaus`, `/notaus aus`, `/ende`.
 
 Beispiele:
@@ -62,12 +62,17 @@ Beispiele:
 
 ## Weitere Befehle
 
-```
-python -m jarvis doctor [--pull]           Voraussetzungen prüfen, Modelle laden
-python -m jarvis memory list|search|export|import|delete|reindex|wipe
-python -m jarvis killswitch on|off|status
-python scripts/bench.py                    Latenz/Gedächtnis auf diesem PC messen
-python -m pytest                           Tests
+PowerShell im Projektordner öffnen (im Explorer in die Adresszeile `powershell` tippen, Enter) und dort
+eingeben. Wichtig ist der Punkt mit Backslash am Anfang (`.\`):
+
+```powershell
+.\jarvis.cmd doctor --pull          # Voraussetzungen prüfen, fehlende Modelle laden
+.\jarvis.cmd chat -v                # Gespräch im Terminal
+.\jarvis.cmd serve --open           # HUD im Browser
+.\jarvis.cmd memory list            # Gedächtnis anzeigen (auch: search, export, import, delete, reindex, wipe)
+.\jarvis.cmd killswitch on          # Not-Aus (off / status)
+.\.venv\Scripts\python.exe scripts\bench.py   # Latenz und Gedächtnis auf diesem PC messen
+.\.venv\Scripts\python.exe -m pytest          # Tests
 ```
 
 ## Konfiguration

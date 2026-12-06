@@ -2,6 +2,11 @@
 
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
+## [Unreleased]
+### Geändert
+- Einrichtungsskript wartet am Ende auf Enter, damit das Fenster nicht sofort schließt.
+- Terminalfenster tragen den Titel „J.A.R.V.I.S.“.
+
 ## [0.1.0] – 2026-12-06 – Phase 1: Core Intelligence
 
 ### Neu

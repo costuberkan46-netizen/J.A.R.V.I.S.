@@ -4,6 +4,8 @@
 # Das Skript fragt vor jeder Installation nach.
 
 $ErrorActionPreference = "Stop"
+# Fenster am Ende offen lassen (z. B. wenn über die Explorer-Adresszeile gestartet)
+function Done($code) { Read-Host "`nEnter drücken zum Schließen" | Out-Null; exit $code }
 Set-Location (Split-Path $PSScriptRoot -Parent)
 
 function Ask($q) { (Read-Host "$q [j/N]").Trim().ToLower() -in @("j", "ja", "y", "yes") }
@@ -29,7 +31,7 @@ if (-not $py) {
         winget install -e --id Python.Python.3.12 --accept-source-agreements --accept-package-agreements
         Warn "Bitte dieses Fenster schließen und das Skript erneut starten."
     }
-    exit 1
+    Done 1
 }
 $pyExe = $py[0]; $pyPre = @($py | Select-Object -Skip 1)
 Info "Python gefunden: $($py -join ' ')"
@@ -68,3 +70,4 @@ Info "Systemdiagnose"
 Write-Host "`nFertig. Start:" -ForegroundColor Green
 Write-Host "  start_jarvis.bat   (HUD im Browser)"
 Write-Host "  jarvis_chat.bat    (Chat im Terminal)`n"
+Done 0

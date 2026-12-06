@@ -1,4 +1,5 @@
 @echo off
+title J.A.R.V.I.S.
 rem Startet den J.A.R.V.I.S.-Server und öffnet das HUD im Browser.
 cd /d "%~dp0"
 if not exist .venv\Scripts\python.exe (

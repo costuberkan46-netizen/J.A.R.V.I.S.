@@ -21,8 +21,16 @@ def _round(x: float, n: int = 1) -> float:
     return round(float(x), n)
 
 
-def snapshot(include_processes: bool = True) -> dict[str, Any]:
-    """Echte Messwerte. Felder, die das Betriebssystem nicht liefert, werden als None ausgewiesen."""
+IDLE_NAMES = {"system idle process", "idle"}
+
+
+def snapshot(include_processes: bool = True, gpu_max_age_s: float = 8.0) -> dict[str, Any]:
+    """Echte Messwerte. Felder, die das Betriebssystem nicht liefert, werden als None ausgewiesen.
+
+    Die Schlüssel sind bewusst eindeutig benannt (z. B. uptime_since_boot_h statt uptime), weil
+    Sprachmodelle mehrdeutige Felder sonst falsch deuten. `findings` steht vorn und enthält
+    bereits ausgewertete Auffälligkeiten.
+    """
     vm = psutil.virtual_memory()
     sw = psutil.swap_memory()
     disks = []
@@ -52,31 +60,79 @@ def snapshot(include_processes: bool = True) -> dict[str, Any]:
             battery = {"percent": _round(b.percent), "plugged_in": b.power_plugged}
     except Exception:
         pass
+    from .gpu import gpu_info
+
     data: dict[str, Any] = {
+        "findings": [],
         "os": f"{platform.system()} {platform.release()}",
         "host": platform.node(),
-        "uptime_h": _round((time.time() - psutil.boot_time()) / 3600),
-        "cpu": {"percent": psutil.cpu_percent(interval=None), "per_core": psutil.cpu_percent(interval=None, percpu=True),
+        "uptime_since_boot_h": _round((time.time() - psutil.boot_time()) / 3600),
+        "cpu": {"usage_percent": psutil.cpu_percent(interval=None),
+                "per_core_percent": psutil.cpu_percent(interval=None, percpu=True),
                 "cores_logical": psutil.cpu_count(), "cores_physical": psutil.cpu_count(logical=False),
                 "freq_mhz": _round(freq.current, 0) if freq else None},
         "memory": {"total_gb": _round(vm.total / GB), "used_gb": _round((vm.total - vm.available) / GB),
-                   "percent": _round(vm.percent), "swap_percent": _round(sw.percent)},
+                   "usage_percent": _round(vm.percent), "swap_usage_percent": _round(sw.percent)},
         "disks": disks,
+        "gpu": gpu_info(gpu_max_age_s),
         "temperatures_c": temps,
         "battery": battery,
-        "gpu": None,  # GPU-Telemetrie (AMD) folgt in Phase 3 über LibreHardwareMonitor
     }
     if include_processes:
         data["top_processes"] = top_processes("cpu", 5)
+    data["findings"] = analyze(data)
     return data
 
 
+def analyze(d: dict[str, Any]) -> list[dict[str, str]]:
+    """Bewertet Messwerte nach festen Schwellen. Ergebnis: Liste mit severity high/medium."""
+    out: list[dict[str, str]] = []
+
+    def add(sev: str, text: str) -> None:
+        out.append({"severity": sev, "text": text})
+
+    for disk in d.get("disks", []):
+        free, used, total = disk["free_gb"], disk["used_percent"], disk["total_gb"]
+        if used >= 95 or (free < 20 and total >= 100):
+            add("high", f"Laufwerk {disk['mount']} ist fast voll: nur {free} GB frei ({used:.0f} % belegt).")
+        elif used >= 90:
+            add("medium", f"Laufwerk {disk['mount']} wird knapp: {free} GB frei ({used:.0f} % belegt).")
+    mem = d.get("memory", {}).get("usage_percent", 0)
+    if mem >= 90:
+        add("high", f"Arbeitsspeicher fast voll ({mem:.0f} %).")
+    elif mem >= 80:
+        add("medium", f"Arbeitsspeicher stark belegt ({mem:.0f} %).")
+    cpu = d.get("cpu", {}).get("usage_percent", 0)
+    if cpu >= 90:
+        add("medium", f"Prozessor nahezu voll ausgelastet ({cpu:.0f} %).")
+    for sensor, vals in (d.get("temperatures_c") or {}).items():
+        hottest = max(vals) if vals else 0
+        if hottest >= 90:
+            add("high", f"Temperatur {sensor} kritisch: {hottest} °C.")
+        elif hottest >= 80:
+            add("medium", f"Temperatur {sensor} hoch: {hottest} °C.")
+    bat = d.get("battery")
+    if bat and not bat["plugged_in"] and bat["percent"] < 15:
+        add("high", f"Akku fast leer ({bat['percent']:.0f} %).")
+    gpu = d.get("gpu") or {}
+    if gpu.get("vram_used_gb") and gpu.get("vram_total_gb") and gpu["vram_used_gb"] / gpu["vram_total_gb"] >= 0.95:
+        add("medium", f"Grafikspeicher fast voll ({gpu['vram_used_gb']} von {gpu['vram_total_gb']} GB).")
+    out.sort(key=lambda f: f["severity"] != "high")
+    return out
+
+
 def top_processes(sort_by: str = "cpu", limit: int = 10) -> list[dict[str, Any]]:
+    """Prozesse nach Last. cpu_percent ist der Anteil an der GESAMTEN CPU (0–100), nicht je Kern."""
+    ncpu = psutil.cpu_count() or 1
     procs = []
     for p in psutil.process_iter(["pid", "name", "cpu_percent", "memory_info"]):
         try:
             info = p.info
-            procs.append({"pid": info["pid"], "name": info["name"], "cpu_percent": info["cpu_percent"] or 0.0,
+            name = info["name"] or ""
+            if info["pid"] == 0 or name.lower() in IDLE_NAMES:
+                continue  # Leerlaufprozess ist keine Last
+            procs.append({"pid": info["pid"], "name": name,
+                          "cpu_percent": _round((info["cpu_percent"] or 0.0) / ncpu),
                           "memory_mb": _round((info["memory_info"].rss if info["memory_info"] else 0) / 1024 ** 2)})
         except (psutil.NoSuchProcess, psutil.AccessDenied):
             continue
@@ -116,12 +172,13 @@ def _prime_cpu() -> None:
 def register(reg: ToolRegistry) -> None:
     _prime_cpu()
 
-    @reg.tool("system_status", "Aktuelle Messwerte des Computers: CPU, RAM, Datenträger, Temperaturen "
-              "(falls vom System geliefert), Akku, Laufzeit und die Prozesse mit der höchsten CPU-Last.",
+    @reg.tool("system_status", "Aktuelle Messwerte des Computers: bereits ausgewertete Auffälligkeiten "
+              "(findings), CPU, RAM, Datenträger, Grafikkarte (Auslastung, VRAM), Temperaturen (falls vom System "
+              "geliefert), Akku, Zeit seit dem Systemstart und die Prozesse mit der höchsten CPU-Last.",
               schema(), Level.READ, category="system")
     async def system_status(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
         await asyncio.sleep(0.3)  # kurzes Messfenster für sinnvolle CPU-Werte
-        return ToolResult(True, snapshot())
+        return ToolResult(True, await asyncio.to_thread(snapshot, True, 0.0))
 
     @reg.tool("list_processes", "Laufende Prozesse, sortiert nach CPU oder Arbeitsspeicher.",
               schema(sort_by={"type": "string", "enum": ["cpu", "memory"]},

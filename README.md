@@ -23,6 +23,26 @@ Was wirklich funktioniert und was nicht: [PROGRESS.md](PROGRESS.md).
 4. **Starten:** Doppelklick auf `start_jarvis.bat` → das HUD öffnet sich im Browser.
    Alternativ `jarvis_chat.bat` für ein Gespräch im Terminal.
 
+### Aktualisieren
+Am bequemsten holt man das Projekt einmalig mit **Git**. Danach genügt für jede neue Version ein
+Doppelklick auf **`update.cmd`**.
+
+1. PowerShell öffnen und Git installieren (einmalig):
+   ```powershell
+   winget install --id Git.Git -e
+   ```
+   Danach das PowerShell-Fenster schließen und neu öffnen.
+2. Projekt holen. Der Zielordnername am Ende ist wichtig, weil Windows keine Ordnernamen mit Punkt am
+   Ende erlaubt:
+   ```powershell
+   cd $HOME\Documents\JARVIS
+   git clone <Adresse des GitHub-Repositorys> jarvis-system
+   cd jarvis-system
+   powershell -ExecutionPolicy Bypass -File scripts\setup_windows.ps1
+   ```
+   Bereits geladene Ollama-Modelle werden weiterverwendet, die Einrichtung geht also schnell.
+3. Künftig: Doppelklick auf `update.cmd` → lädt Neuerungen, installiert sie und führt die Tests aus.
+
 ### Wichtig für die Radeon RX 9060 XT
 Die Diagnose (`doctor`) prüft, ob Ollama die Modelle wirklich auf der Grafikkarte ausführt. Meldet sie
 **„nur 0 % im VRAM“**, läuft alles langsam auf dem Prozessor. Laut Nutzerberichten hilft bei RX-9000-Karten

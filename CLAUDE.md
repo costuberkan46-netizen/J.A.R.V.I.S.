@@ -58,5 +58,5 @@ python scripts/bench.py
 ```
 
 ## Aktueller Stand
-Phase 1 fertig (v0.1.0), aber noch nicht auf dem Windows-Zielsystem mit echten Modellen validiert.
+Phase 1 fertig (v0.1.0) und auf dem Windows-Zielsystem lauffähig (GPU bestätigt, 49,7 Token/s). Validierung der Antwortqualität läuft.
 Nächster Schritt laut PROGRESS.md: Validierung + Messung auf dem Zielsystem, dann Phase 2 (Voice).

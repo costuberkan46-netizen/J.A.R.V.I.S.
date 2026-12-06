@@ -30,7 +30,7 @@ def test_system_status_returns_real_values(settings):
     reg, ctx = build_registry(), make_ctx(settings)
     r = run(reg.execute(call("system_status"), ctx, None))
     assert r.ok
-    assert 0 <= r.output["memory"]["percent"] <= 100
+    assert 0 <= r.output["memory"]["usage_percent"] <= 100
     assert r.output["cpu"]["cores_logical"] >= 1
 
 

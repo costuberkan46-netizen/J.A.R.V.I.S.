@@ -76,6 +76,8 @@
   dialog::backdrop { background: rgba(0,0,0,.6); }
   dialog pre { font-family: var(--mono); font-size: 12px; white-space: pre-wrap; background: rgba(0,0,0,.35); padding: 10px; max-height: 300px; overflow: auto; }
   dialog h3 { margin: 0 0 8px; color: var(--warn); letter-spacing: .2em; font-size: 12px; }
+  .finding { margin-top: 10px; font-size: 12px; line-height: 1.4; color: var(--warn); border-left: 2px solid var(--warn); padding-left: 8px; }
+  .finding.high { color: var(--err); border-color: var(--err); }
   .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--err); display: inline-block; }
   .dot.on { background: var(--ok); box-shadow: 0 0 8px var(--ok); }
   @media (max-width: 1100px) { .app { grid-template-columns: 1fr; grid-template-rows: auto auto 1fr auto; } .side { display: none; } }
@@ -98,6 +100,7 @@
       <div class="gauge"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(63,224,255,.12)" stroke-width="3"/><circle id="cpuArc" cx="18" cy="18" r="15.9" fill="none" stroke="var(--cyan)" stroke-width="3" stroke-dasharray="0 100"/></svg><div><div class="v" id="cpuV">--%</div><div class="l">PROZESSOR</div></div></div>
       <div class="gauge"><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.9" fill="none" stroke="rgba(63,224,255,.12)" stroke-width="3"/><circle id="ramArc" cx="18" cy="18" r="15.9" fill="none" stroke="var(--cyan)" stroke-width="3" stroke-dasharray="0 100"/></svg><div><div class="v" id="ramV">--%</div><div class="l" id="ramL">ARBEITSSPEICHER</div></div></div>
       <div class="kv" id="sysKv"></div>
+      <div id="findings"></div>
     </section>
     <section class="panel" style="flex:1;min-height:0">
       <h2>Datenträger</h2>
@@ -214,11 +217,12 @@ function arc(id, pct) { $(id).setAttribute("stroke-dasharray", Math.max(0, Math.
 async function refreshSystem() {
   try {
     const s = await api("/api/system");
-    arc("cpuArc", s.cpu.percent); $("cpuV").textContent = Math.round(s.cpu.percent) + "%";
-    arc("ramArc", s.memory.percent); $("ramV").textContent = Math.round(s.memory.percent) + "%";
+    arc("cpuArc", s.cpu.usage_percent); $("cpuV").textContent = Math.round(s.cpu.usage_percent) + "%";
+    arc("ramArc", s.memory.usage_percent); $("ramV").textContent = Math.round(s.memory.usage_percent) + "%";
     $("ramL").textContent = "RAM " + s.memory.used_gb + " / " + s.memory.total_gb + " GB";
     const top = (s.top_processes || [])[0];
-    $("sysKv").innerHTML = `<span>Host</span><span>${esc(s.host)}</span><span>OS</span><span>${esc(s.os)}</span><span>Laufzeit</span><span>${s.uptime_h} h</span><span>Kerne</span><span>${s.cpu.cores_physical}/${s.cpu.cores_logical}</span>` + (top ? `<span>Top-Prozess</span><span>${esc(top.name)} ${top.cpu_percent}%</span>` : "") + `<span>GPU</span><span>${s.gpu ? "" : "nicht angebunden"}</span>`;
+    $("sysKv").innerHTML = `<span>Host</span><span>${esc(s.host)}</span><span>OS</span><span>${esc(s.os)}</span><span>Seit Start</span><span>${s.uptime_since_boot_h} h</span><span>Kerne</span><span>${s.cpu.cores_physical}/${s.cpu.cores_logical}</span>` + (top ? `<span>Top-Prozess</span><span>${esc(top.name)} ${top.cpu_percent}%</span>` : "") + (s.gpu ? `<span>GPU</span><span>${s.gpu.utilization_percent ?? "–"}% ${esc(s.gpu.busiest_engine || "")}</span><span>VRAM</span><span>${s.gpu.vram_used_gb ?? "–"} / ${s.gpu.vram_total_gb ?? "?"} GB</span>` : `<span>GPU</span><span>keine Daten</span>`);
+    $("findings").innerHTML = (s.findings || []).map(f => `<div class="finding ${f.severity}">⚠ ${esc(f.text)}</div>`).join("");
     $("disks").innerHTML = s.disks.map(d => `<span>${esc(d.mount)}</span><span>${d.free_gb} GB frei</span><div class="bar ${d.used_percent > 90 ? "hot" : ""}"><i style="width:${d.used_percent}%"></i></div>`).join("");
   } catch (e) { }
 }

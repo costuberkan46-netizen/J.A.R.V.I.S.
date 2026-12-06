@@ -23,9 +23,15 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 - **Alle 40 Tests bestehen unter Windows.**
 - `doctor`: GPU als „AMD Radeon RX 9060 XT“ erkannt; Ollama erreichbar (Nutzer hatte bereits `qwen3:8b`,
   `qwen2.5:7b`, `llama3`); `qwen3:14b` und `bge-m3` per `--pull` installiert; `qwen3:8b` laut Ollama 100 % im VRAM.
-- `jarvis_chat.bat` startet den Chat.
-- Offen: Geschwindigkeitsmessung (Token/s) zur Bestätigung, dass wirklich die GPU rechnet; erste echte Gespräche;
-  HUD unter Windows; `bench.py`.
+- `jarvis_chat.bat` startet den Chat; **HUD läuft unter Windows** (Brave), Live-Daten, WebSocket, Tool-Aufruf.
+- **GPU bestätigt:** `qwen3:8b` erzeugt 49,7 Token/s (≈ 260 GB/s effektiv) → rechnet auf der RX 9060 XT, ohne
+  Vulkan-Umstellung.
+- Erster echter Statusbericht (qwen3:8b) zeigte Mängel: Laufzeit als „Auslastung“ gedeutet, Leerlaufprozess mit
+  1067 % CPU, Listenstil mit Rückfrage am Ende, das volle Laufwerk C: (98 %) nicht hervorgehoben → behoben bzw.
+  Persona verschärft; Wirkung der Persona-Änderung muss am Zielsystem erneut geprüft werden.
+- GPU-Telemetrie (WDDM-Leistungsindikatoren) ist geschrieben und der Parser getestet, die PowerShell-Abfrage selbst
+  aber noch nicht auf dem Zielsystem bestätigt.
+- Offen: weitere echte Gespräche, `bench.py`.
 - Gefundene Probleme beim Einrichten (behoben): PowerShell braucht `.\` vor relativen Pfaden (Anleitung
   korrigiert, `jarvis.cmd` ergänzt); über die Explorer-Adresszeile gestartetes Setup schloss das Fenster sofort.
 
@@ -36,7 +42,7 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 | Router | Einstufung, Begründungen, Ausweichkette, Cloud-Richtlinie |
 | Agentenschleife | Mehrschritt-Tools, Ergebnis zurück ans Modell, Schrittlimit, Ausweichmodell bei Ausfall, `<think>`-Filter |
 | Gedächtnis | Speichern, Duplikaterkennung, semantische + Volltextsuche, Bearbeiten, Löschen, Export/Import, Persistenz |
-| Werkzeuge | system_status, list_processes, network_status, get_datetime, list_directory, find_files, read_file, write_file (mit Rücklese-Prüfung + Backup), create_directory, move_path, run_shell, run_python, remember, recall, update_memory, forget |
+| Werkzeuge | system_status (inkl. findings, GPU unter Windows), list_processes, network_status, get_datetime, list_directory, find_files, read_file, write_file (mit Rücklese-Prüfung + Backup), create_directory, move_path, run_shell, run_python, remember, recall, update_memory, forget |
 | Sicherheit | Stufen 1–4, dynamische Stufen, Bestätigung + Timeout, Not-Aus, Audit-Log mit Schwärzung |
 | Server/HUD | Token-Auth, REST, WebSocket, Bestätigungsdialog, Abbruch, Not-Aus, Live-Systemdaten |
 | CLI | chat, serve, doctor (+ --pull, GPU-Prüfung), memory, killswitch |
@@ -54,7 +60,7 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 - Gesprächsverlauf speichert nur Text, keine Tool-Zwischenschritte → „Mach das nochmal“ funktioniert,
   solange die Antwort beschreibt, was getan wurde.
 - Lokale Modelle ohne natives Tool-Calling (z. B. manche Llama-Varianten) können keine Werkzeuge nutzen.
-- Keine Websuche (nur konkrete URLs), keine PDF-Auswertung, keine GPU-/Temperaturwerte unter Windows.
+- Keine Websuche (nur konkrete URLs), keine PDF-Auswertung, keine Temperaturwerte unter Windows.
 - Gedächtnis verhindert das Speichern von Passwörtern nur per Anweisung, nicht technisch.
 - Sprache, Vision, Eigeninitiative, 3D: noch nicht begonnen (Phasen 2, 6, 7, 8).
 
@@ -65,11 +71,12 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 3. Phase 2 beginnen mit STT-/TTS-Messung auf der RX 9060 XT.
 
 ## Messwerte
-(noch keine – werden nach dem ersten `bench.py`-Lauf auf dem Zielsystem eingetragen)
+(erste Werte vom Zielsystem; `bench.py` steht noch aus)
 
 | Messgröße | Ziel | Ist |
 |---|---|---|
 | TTFT fast (qwen3:8b) | < 800 ms | – |
+| Generierung qwen3:8b | > 30 Token/s | **49,7 Token/s** (ollama --verbose) |
 | TTFT smart (qwen3:14b) | < 2 s | – |
 | Tool-Erfolg einfacher Auftrag | 100 % | – |
 | Gedächtnis recall@1 (Testset) | ≥ 0,8 | – |

@@ -3,7 +3,22 @@
 Format nach [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), Versionierung nach SemVer.
 
 ## [Unreleased]
+### Neu
+- GPU-Auslastung (je Engine) und Grafikspeicher unter Windows über WDDM-Leistungsindikatoren – herstellerunabhängig,
+  ohne Zusatzsoftware. Im HUD und im Werkzeug `system_status`.
+- `system_status` liefert ausgewertete Auffälligkeiten (`findings`: volle Laufwerke, Speicher, Hitze, Akku);
+  das HUD zeigt sie als Warnungen an.
+- `update.cmd`: Aktualisierung per Doppelklick (Git).
+
+### Behoben
+- „System Idle Process“ erschien mit über 1000 % CPU unter den Top-Prozessen; Prozess-CPU-Werte sind jetzt Anteile
+  an der Gesamt-CPU.
+- Mehrdeutige Felder umbenannt (`uptime_since_boot_h`, `usage_percent`), nachdem das Modell die Laufzeit als
+  „Auslastung“ vorgelesen hatte.
+
 ### Geändert
+- Persönlichkeit: strengere Regeln gegen Chatbot-Stil (keine Listen/Rückfragen ohne Anlass), Statusberichte nennen
+  Auffälligkeiten zuerst, Stilbeispiele aus der Vision als Orientierung.
 - Einrichtungsskript wartet am Ende auf Enter, damit das Fenster nicht sofort schließt.
 - Terminalfenster tragen den Titel „J.A.R.V.I.S.“.
 - `doctor` misst jetzt die echte Generierungsgeschwindigkeit (Token/s → effektive Speicherbandbreite), weil der

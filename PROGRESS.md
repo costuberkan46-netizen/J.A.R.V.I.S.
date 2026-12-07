@@ -1,8 +1,9 @@
 # Fortschritt
 
-Stand: 07.12.2026 · Version 0.1.0 + unveröffentlichte Änderungen · Phase 1 fertig · Phase 2 (Sprache) als erste
-Fassung gebaut, gemessen und vom Nutzer erstmals getestet – Latenzziel verfehlt; neue Stimme (Pocket TTS,
-„stuart_bell“) gewählt und eingebaut, im echten Gespräch noch nicht angehört
+Stand: 07.12.2026 · Version 0.1.0 + unveröffentlichte Änderungen · Phase 1 fertig und auf dem Zielsystem
+validiert (Windows 11, RX 9060 XT) · Phase 2 (Sprache) als erste Fassung gebaut, gemessen und vom Nutzer erstmals
+getestet – Latenzziel verfehlt; neue Stimme (Pocket TTS, „stuart_bell“) gewählt und eingebaut, im echten Gespräch
+noch nicht angehört
 
 ## Phase 2 – Sprache (erste Fassung, 06.12.2026)
 **Gebaut:** Wake Word „Hey Jarvis“ (openWakeWord), Sprachaktivitätserkennung (Silero-VAD) mit Nachlauf,
@@ -154,7 +155,7 @@ Zuverlässigkeit von qwen3:8b auf Deutsch, Latenz auf der RX 9060 XT, Windows-sp
 - Erster echter Statusbericht (qwen3:8b) zeigte Mängel: Laufzeit als „Auslastung“ gedeutet, Leerlaufprozess mit
   1067 % CPU, Listenstil mit Rückfrage am Ende, das volle Laufwerk C: (98 %) nicht hervorgehoben → behoben bzw.
   Persona verschärft; Wirkung der Persona-Änderung muss am Zielsystem erneut geprüft werden.
-- GPU-Telemetrie (WDDM-Leistungsindikatoren) auf dem Zielsystem bestätigt (z. B. „3D 13 %, 9,0 / 15,9 GB VRAM“),
+- **GPU-Telemetrie unter Windows bestätigt:** HUD zeigt Auslastung und VRAM (z. B. „3D 13 %, 9,0 / 15,9 GB VRAM“),
   nachdem ein Dekodierfehler behoben war (siehe Phase 2).
 - **Statusbericht nach Persona-Überarbeitung bestätigt (qwen3:8b):** nennt zuerst das volle Laufwerk C: mit Zahl,
   fasst den Rest in Fließtext zusammen, keine Liste, keine Rückfrage. Noch etwas nüchtern (kaum Humor, keine

@@ -37,14 +37,100 @@ class MemoryPatch(BaseModel):
     importance: int | None = None
 
 
-def create_app(jarvis: Jarvis | None = None) -> FastAPI:
-    state: dict[str, Any] = {"jarvis": jarvis}
+class Hub:
+    """Verteilt Ereignisse des Sprachmodus an alle offenen HUD-Fenster und sammelt Bestätigungen ein."""
+
+    def __init__(self) -> None:
+        self.clients: set[Any] = set()
+        self.pending: dict[str, asyncio.Future[bool]] = {}
+
+    async def broadcast(self, ev: dict[str, Any]) -> None:
+        for send in list(self.clients):
+            try:
+                await send(ev)
+            except Exception:
+                self.clients.discard(send)
+
+    async def confirm(self, req: ActionRequest) -> bool:
+        if not self.clients:
+            return False  # niemand kann bestätigen → abgelehnt (Guard protokolliert)
+        fut: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+        self.pending[req.id] = fut
+        await self.broadcast({"type": "confirm_request", "id": req.id, "tool": req.tool, "level": int(req.level),
+                              "summary": req.summary, "arguments": req.arguments, "source": "voice"})
+        try:
+            return await fut
+        finally:
+            self.pending.pop(req.id, None)
+
+    def resolve(self, rid: str, approve: bool) -> bool:
+        fut = self.pending.get(rid)
+        if fut and not fut.done():
+            fut.set_result(approve)
+            return True
+        return False
+
+
+def create_app(jarvis: Jarvis | None = None, voice: bool = False, voice_components: Any = None) -> FastAPI:
+    """voice=True startet den Sprachmodus im Serverprozess (Mikrofon dieses PCs)."""
+    state: dict[str, Any] = {"jarvis": jarvis, "voice": None, "voice_error": None, "voice_task": None}
+    hub = Hub()
+
+    async def start_voice() -> None:
+        from ..voice.models import missing_packages, status
+        from ..voice.service import VoiceService, build_components
+
+        j = state["jarvis"]
+        try:
+            comps = voice_components
+            if comps is None:
+                if missing_packages():
+                    raise RuntimeError("Sprachpakete fehlen: " + ", ".join(missing_packages()))
+                absent = [m.name for m in status(j.settings) if not m.present]
+                if absent:
+                    raise RuntimeError("Sprachmodelle fehlen (jarvis voice setup): " + ", ".join(absent))
+                comps = await asyncio.to_thread(build_components, j.settings, lambda m: None)
+            svc = VoiceService(j, comps, emit=hub.broadcast, confirmer=hub.confirm)
+            state["voice"] = svc
+            state["voice_task"] = asyncio.create_task(svc.run())
+        except Exception as e:
+            state["voice_error"] = str(e)
+            await hub.broadcast({"type": "error", "source": "voice", "message": f"Sprachmodus nicht verfügbar: {e}"})
+
+    def voice_status() -> dict[str, Any] | None:
+        if state["voice"] is not None:
+            return {"enabled": True, **state["voice"].status()}
+        if voice:
+            return {"enabled": False, "error": state["voice_error"] or "wird geladen …"}
+        return None
+
+    async def warm_model() -> None:
+        # Modell vorab laden, damit die erste Frage nicht auf Ollama warten muss
+        print("  Sprachmodell wird vorbereitet …", flush=True)
+        res = await state["jarvis"].warmup()
+        if res["ok"]:
+            extra = [f"geladen in {res['load_s']:.1f} s" if res.get("load_s") else "",
+                     "Ollama wurde gestartet" if res.get("started") else ""]
+            extra = ", ".join(x for x in extra if x)
+            print(f"  Sprachmodell {res['model']} bereit" + (f" ({extra})" if extra else ""), flush=True)
+        else:
+            print(f"  Sprachmodell nicht bereit: {res['message']}", flush=True)
+            await hub.broadcast({"type": "notice", "message": "Sprachmodell nicht bereit: " + res["message"]})
 
     @contextlib.asynccontextmanager
     async def lifespan(app: FastAPI):
         if state["jarvis"] is None:
             state["jarvis"] = Jarvis()
+        warmer = asyncio.create_task(warm_model())
+        loader = asyncio.create_task(start_voice()) if voice else None
         yield
+        for task in (warmer, loader):
+            if task and not task.done():
+                task.cancel()
+        if state["voice"] is not None:
+            state["voice"].stop()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(state["voice_task"], 5)
         await state["jarvis"].aclose()
 
     app = FastAPI(title="J.A.R.V.I.S.", version="0.1.0", lifespan=lifespan, docs_url=None, redoc_url=None)
@@ -73,7 +159,27 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
     # ------------------------------------------------------------------ geschützt
     @app.get("/api/health", dependencies=[Depends(auth)])
     async def health() -> dict[str, Any]:
-        return {**await J().health(), "build": build_info()}
+        return {**await J().health(), "build": build_info(), "voice": voice_status()}
+
+    @app.get("/api/voice", dependencies=[Depends(auth)])
+    async def voice_info() -> dict[str, Any]:
+        return voice_status() or {"enabled": False, "error": "Server ohne --voice gestartet"}
+
+    @app.post("/api/voice/mic", dependencies=[Depends(auth)])
+    async def voice_mic(on: bool) -> dict[str, Any]:
+        set_mic(on, "API")
+        return {"muted": J().settings.mic_off_path.exists()}
+
+    def set_mic(on: bool, via: str) -> None:
+        if state["voice"] is not None:
+            state["voice"].set_muted(not on, via=via)
+        else:  # Datei wirkt auch auf einen Sprachmodus in einem anderen Fenster
+            p = J().settings.mic_off_path
+            if on:
+                p.unlink(missing_ok=True)
+            else:
+                p.write_text(f"{via}\n", encoding="utf-8")
+            J().audit.write("mic_on" if on else "mic_off", via=via)
 
     @app.get("/api/system", dependencies=[Depends(auth)])
     async def system() -> dict[str, Any]:
@@ -174,7 +280,9 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
             except Exception as e:  # pragma: no cover - Schutz gegen Abstürze der Sitzung
                 await send({"type": "error", "message": f"Interner Fehler: {type(e).__name__}: {e}"})
 
-        await send({"type": "hello", "killswitch": jarvis.guard.killswitch, "build": build_info()})
+        await send({"type": "hello", "killswitch": jarvis.guard.killswitch, "build": build_info(),
+                    "voice": voice_status(), "mic_off": jarvis.settings.mic_off_path.exists()})
+        hub.clients.add(send)
         try:
             while True:
                 msg = await socket.receive_json()
@@ -187,9 +295,17 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
                     fut = pending.get(msg.get("id", ""))
                     if fut and not fut.done():
                         fut.set_result(bool(msg.get("approve")))
+                    else:
+                        hub.resolve(msg.get("id", ""), bool(msg.get("approve")))
                 elif kind == "stop":
                     if current and not current.done():
                         current.cancel()
+                    if state["voice"] is not None:
+                        await state["voice"].interrupt()
+                elif kind == "mic":
+                    set_mic(bool(msg.get("on")), "HUD")
+                    # Schalterstellung melden; ob das Mikrofon wirklich offen ist, meldet der Sprachmodus selbst.
+                    await hub.broadcast({"type": "voice_mic_switch", "muted": jarvis.settings.mic_off_path.exists()})
                 elif kind == "new_conversation":
                     conversation_id = None
                     await send({"type": "notice", "message": "Neues Gespräch."})
@@ -198,6 +314,8 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
                         jarvis.guard.engage_killswitch("HUD")
                         if current and not current.done():
                             current.cancel()
+                        if state["voice"] is not None:
+                            await state["voice"].interrupt()
                     else:
                         jarvis.guard.release_killswitch()
                     await send({"type": "killswitch", "engaged": jarvis.guard.killswitch})
@@ -206,6 +324,7 @@ def create_app(jarvis: Jarvis | None = None) -> FastAPI:
         except WebSocketDisconnect:
             pass
         finally:
+            hub.clients.discard(send)
             if current and not current.done():
                 current.cancel()
             for fut in pending.values():

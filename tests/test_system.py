@@ -55,6 +55,25 @@ def test_gpu_info_none_off_windows():
         assert gpu.gpu_info() is None
 
 
+def test_gpu_query_ignores_stderr_and_decodes_utf8(monkeypatch):
+    # PowerShell 5.1 schreibt Fortschritts-CLIXML in der OEM-Codepage nach stderr; das darf die Abfrage
+    # nicht mehr scheitern lassen. stdout kommt als UTF-8.
+    seen = {}
+
+    class Result:
+        stdout = json.dumps({"name": "Grafik für Tests", "vram_used_bytes": 1024 ** 3},
+                            ensure_ascii=False).encode() + b"\r\n"
+
+    def fake_run(cmd, **kw):
+        seen.update(kw)
+        return Result()
+
+    monkeypatch.setattr(gpu.subprocess, "run", fake_run)
+    g = gpu._query()
+    assert g["name"] == "Grafik für Tests" and g["vram_used_gb"] == 1.0
+    assert seen["stderr"] is gpu.subprocess.DEVNULL and not seen.get("text")
+
+
 def test_build_info_reads_git_commit():
     import subprocess
 

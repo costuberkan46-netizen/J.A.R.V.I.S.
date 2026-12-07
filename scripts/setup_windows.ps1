@@ -67,7 +67,19 @@ Info "Führe Tests aus"
 Info "Systemdiagnose"
 & $vpy -m jarvis doctor --pull
 
+# 6) Sprachsteuerung (optional): Wake Word, Spracherkennung, Sprachausgabe – alles lokal
+& $vpy -c "import faster_whisper" 2>$null
+if ($LASTEXITCODE -ne 0) {
+    if (Ask "Sprachsteuerung einrichten? (Pakete ca. 200 MB, danach Sprachmodelle ca. 1 GB)") {
+        & $vpy -m pip install -e ".[dev,voice]" --quiet
+        & $vpy -m jarvis voice setup
+    }
+} else {
+    & $vpy -m jarvis voice setup
+}
+
 Write-Host "`nFertig. Start:" -ForegroundColor Green
 Write-Host "  start_jarvis.bat   (HUD im Browser)"
-Write-Host "  jarvis_chat.bat    (Chat im Terminal)`n"
+Write-Host "  jarvis_chat.bat    (Chat im Terminal)"
+Write-Host "  jarvis_voice.bat   (HUD mit Sprachsteuerung, Wake Word `"Hey Jarvis`")`n"
 Done 0

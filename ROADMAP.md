@@ -17,16 +17,18 @@ Legende: ✅ fertig und getestet · 🟡 teilweise · ⬜ offen
 - ✅ `doctor` inkl. Modell-Download und GPU-Auslagerungsprüfung; Windows-Setup-Skript; Benchmark-Skript
 - ⬜ Validierung auf dem echten Windows-PC (siehe PROGRESS.md)
 
-## Phase 2 – Voice ⬜
-1. Messung STT-Kandidaten auf RX 9060 XT: whisper.cpp (Vulkan), faster-whisper (CPU int8), Whisper über
-   ONNX/DirectML. Kriterien: deutsche Wortfehlerrate, Latenz für 5-s-Äußerung.
-2. Wake Word: openWakeWord (onnxruntime, enthält „hey jarvis“); eigenes „Jarvis“-Modell trainieren.
-3. VAD (Silero), Gesprächsmodus mit Nachlaufzeit, Rückkehr in Standby.
-4. TTS-Vergleich: Piper (lokal, sehr schnell), Kokoro, XTTS/F5 mit eigener *lizenzierter* britischer
-   Stimme; optional ElevenLabs/OpenAI-TTS. Satzweises Streaming.
-5. Barge-in: Sprecherkennung während TTS → laufende Antwort abbrechen (Mechanismus existiert bereits).
-6. Echo-Schutz: WebRTC-AEC bzw. Mikrofon-Gating während Wiedergabe.
-7. Messziele: Wake-Word-Fehlauslösungen < 1/h, Ende-der-Rede→erstes Audio < 1,5 s (fast-Stufe).
+## Phase 2 – Voice 🟡 (erste Fassung, Messwerte in PROGRESS.md)
+1. 🟡 STT-Messung: faster-whisper (CPU int8) gemessen – `small` 5,9 % Wortfehler, ~1,4 s je Satz; `medium` und
+   `large-v3-turbo` genauer, aber 5–7 s. Offen: whisper.cpp mit Vulkan auf der RX 9060 XT, Whisper über DirectML.
+2. 🟡 Wake Word: openWakeWord „hey jarvis“ eingebaut; eigenes „Jarvis“-Modell (auch deutsche Aussprache) offen.
+3. ✅ VAD (Silero), Gesprächsmodus mit Nachlaufzeit, Rückkehr in Standby.
+4. 🟡 TTS: Pocket TTS (Kyutai, lokal) mit vom Nutzer gewählter Stimme „stuart_bell“, Piper als Rückfall,
+   satzweises Streaming. Offen: Probe im echten Gespräch, englische Aussprache; optional ElevenLabs/OpenAI-TTS.
+5. 🟡 Barge-in per Wake Word während der Antwort – mit Test-Doubles getestet, mit echten Lautsprechern offen.
+6. 🟡 Echo-Schutz: Mikrofon-Gating während der Wiedergabe (Wake Word bleibt aktiv); WebRTC-AEC offen.
+7. 🟡 Messziele: Ende der Rede → erstes Audio gemessen ≈ 2,8 s ohne Werkzeug → **Ziel 1,5 s verfehlt**;
+   Wake-Word-Fehlauslösungen noch nicht aussagekräftig gemessen.
+- ✅ Mikrofon-Schalter (Datei, CLI, HUD), Sprachzustände im HUD, `jarvis voice`, `serve --voice`, `bench_voice.py`.
 
 ## Phase 3 – Windows Integration ⬜
 Lautstärke/Audio-Geräte (pycaw/Core Audio), Mediensteuerung, Monitore/Display-Profile, Screenshots,

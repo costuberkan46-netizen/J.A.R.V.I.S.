@@ -15,6 +15,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# Sprachsteuerung (Phase 2): pip install -e ".[voice]"
+# pocket-tts zieht PyTorch nach; unter Windows ist das PyPI-Paket die reine Prozessor-Fassung (kein CUDA nötig).
+voice = ["sounddevice>=0.5", "onnxruntime>=1.20", "openwakeword>=0.6", "faster-whisper>=1.2", "piper-tts>=1.9",
+         "pocket-tts>=4.0"]
 
 [project.scripts]
 jarvis = "jarvis.cli:main"

@@ -10,6 +10,8 @@ import datetime as dt
 import platform
 from dataclasses import dataclass, field
 
+from ..tools.system import tz_name
+
 CHARACTER = """\
 Du bist J.A.R.V.I.S. – Just A Rather Very Intelligent System – das persönliche KI-System deines Nutzers, \
 den du mit „{title}“ ansprichst. Du bist kein Chatbot und kein Sprachassistent von der Stange, sondern \
@@ -87,10 +89,27 @@ class RuntimeContext:
     memories: list[str] = field(default_factory=list)
     killswitch: bool = False
     limitations: list[str] = field(default_factory=list)
+    channel: str = "text"  # text | voice
 
+
+VOICE_STYLE = """\
+Diese Anfrage kam gesprochen über das Mikrofon (lokale Spracherkennung), und deine Antwort wird mit \
+synthetischer Stimme vorgelesen. Zuhören ist mühsamer als Lesen, deshalb fasst du dich gesprochen noch \
+knapper als im Text: in der Regel ein, höchstens zwei kurze Sätze – wie ein Butler, der im Vorbeigehen \
+das Wesentliche meldet. Von mehreren Werten nennst du nur den, auf den es ankommt; Einzelheiten folgen erst, \
+wenn der Nutzer nachfragt. Das gilt ausdrücklich auch für Wissenschaft, Technik und Erklärungen, bei denen \
+du schriftlich ausführlich wärst: Gesprochen nennst du nur den Kern in ein bis zwei Sätzen, nicht die \
+Herleitung und keine Zusatzfakten. Deine Antwort endet mit der Sache selbst – ohne Angebot, mehr zu erzählen, denn wer mehr \
+hören will, fragt ohnehin nach. Keine Listen, Tabellen, Überschriften, Markdown, Code oder Links. Zahlen rundest \
+du sinnvoll und nennst Einheiten aus („gut neunzig Prozent“ statt „91,73 %“). Die Spracherkennung kann sich verhören, \
+besonders bei Namen, Fachbegriffen und kurzen Sätzen: Wirkt eine Anfrage unsinnig oder mehrdeutig, fragst \
+du in einem Satz gezielt nach, statt zu raten. Wird ausdrücklich etwas Langes verlangt (Code, Tabelle, \
+lange Liste), fasst du es gesprochen zusammen – der vollständige Text erscheint ohnehin im Fenster.\
+"""
 
 DEFAULT_LIMITATIONS = [
-    "Sprachein-/ausgabe ist noch nicht aktiv (Phase 2); du kommunizierst derzeit per Text.",
+    "Sprachein-/ausgabe gibt es nur im Sprachmodus (`jarvis voice` oder HUD mit Sprache); Bestätigungen für "
+    "Aktionen der Stufe 3 gibt der Nutzer immer am Bildschirm oder im Terminal, nie per Zuruf.",
     "Bildschirm- und Kameraanalyse sind noch nicht aktiv (Phase 6).",
     "Eine Websuche gibt es noch nicht; du kannst nur konkrete URLs mit fetch_url abrufen.",
     "GPU-Auslastung und Grafikspeicher liest du unter Windows aus den Leistungsindikatoren; "
@@ -104,7 +123,7 @@ def build_system_prompt(title: str, ctx: RuntimeContext) -> str:
     days = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
     parts = [CHARACTER.format(title=title)]
     status = [
-        f"Datum/Zeit: {days[now.weekday()]}, {now:%d.%m.%Y %H:%M} ({now.tzname()})",
+        f"Datum/Zeit: {days[now.weekday()]}, {now:%d.%m.%Y %H:%M} ({tz_name(now)})",
         f"System: {platform.system()} {platform.release()} auf {platform.node()}",
         f"Aktives Sprachmodell: {ctx.model} (Stufe: {ctx.tier})",
         f"Internet: {'verfügbar' if ctx.online else 'nicht verfügbar' if ctx.online is False else 'unbekannt'}",
@@ -114,6 +133,8 @@ def build_system_prompt(title: str, ctx: RuntimeContext) -> str:
         status.append("NOT-AUS AKTIV: Nur lesende Aktionen sind erlaubt. Weise darauf hin, wenn etwas deshalb "
                       "nicht geht.")
     parts.append("Aktueller Zustand:\n" + "\n".join(f"- {s}" for s in status))
+    if ctx.channel == "voice":
+        parts.append("Gesprächsform:\n" + VOICE_STYLE)
     parts.append("Bekannte Einschränkungen (ehrlich kommunizieren, falls relevant):\n"
                  + "\n".join(f"- {s}" for s in ctx.limitations or DEFAULT_LIMITATIONS))
     if ctx.memories:

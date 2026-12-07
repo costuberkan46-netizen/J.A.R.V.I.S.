@@ -19,6 +19,18 @@ class ToolCall:
     id: str = field(default_factory=lambda: "call_" + uuid.uuid4().hex[:12])
 
 
+def clean_text(text: str) -> str:
+    """Entfernt einzelne Surrogat-Zeichen, die sich nicht als UTF-8 senden lassen.
+
+    Entstehen unter Windows, wenn eine Bibliothek (z. B. espeak-ng in Piper) die C-Locale auf UTF-8
+    umstellt und Windows-Texte in der ANSI-Codepage danach falsch dekodiert werden. Ohne diese Bereinigung
+    scheitert jede Anfrage an den Anbieter mit UnicodeEncodeError.
+    """
+    if not any("\ud800" <= ch <= "\udfff" for ch in text):
+        return text
+    return text.encode("utf-16", "surrogatepass").decode("utf-16", "replace")
+
+
 @dataclass
 class Message:
     role: Literal["system", "user", "assistant", "tool"]
@@ -27,6 +39,9 @@ class Message:
     tool_call_id: str | None = None  # nur bei role == "tool"
     name: str | None = None  # Toolname bei role == "tool"
     images: list[str] = field(default_factory=list)  # base64, für Vision-Modelle
+
+    def __post_init__(self) -> None:
+        self.content = clean_text(self.content)
 
 
 @dataclass

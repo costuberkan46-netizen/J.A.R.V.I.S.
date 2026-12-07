@@ -45,7 +45,8 @@ def _looks_binary(sample: bytes) -> bool:
 
 def register(reg: ToolRegistry) -> None:
 
-    @reg.tool("list_directory", "Inhalt eines Ordners auflisten (Name, Typ, Größe, Änderungsdatum).",
+    @reg.tool("list_directory", "Inhalt eines Ordners auflisten (Name, Typ, Größe, Änderungsdatum). Nicht für "
+              "freien oder belegten Speicherplatz von Laufwerken – den liefert system_status.",
               schema(["path"], path={"type": "string", "description": "Ordnerpfad, ~ und %VARIABLEN% erlaubt"}),
               _read_level, category="files")
     async def list_directory(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:

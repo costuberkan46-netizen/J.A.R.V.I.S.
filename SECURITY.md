@@ -65,6 +65,27 @@ Ergebnis und Begründung, jedes Tool-Ergebnis mit Dauer. Werte von Schlüsseln w
 - Das Gedächtnis-Tool soll laut Charakter keine Passwörter speichern; technisch erzwungen wird das noch
   nicht (offener Punkt).
 
+## Mikrofon und Sprache (Phase 2)
+
+- **Mikrofon-Schalter:** Datei `data/MIC_OFF`. Solange sie existiert, ist der Audiostrom geschlossen – nicht
+  nur stummgeschaltet. Wirkt prozessübergreifend und über Neustarts hinweg (wie der Not-Aus). Schalten über
+  den MIC-Knopf im HUD-Kopf, `jarvis mic off|on`, `POST /api/voice/mic?on=false` oder die Datei selbst.
+  Jede Änderung steht im Aktionsprotokoll (`mic_off`/`mic_on`).
+- **Sichtbar:** Das HUD zeigt „MIC LIVE“ (grün, blinkend) nur, wenn der Sprachmodus das Mikrofon tatsächlich
+  geöffnet hat; zusätzlich zeigt Windows sein eigenes Mikrofonsymbol in der Taskleiste.
+- **Keine Aufzeichnung:** Audio wird nur im Arbeitsspeicher verarbeitet und nie auf die Festplatte
+  geschrieben. Gespeichert wird nur der erkannte Text der Anfrage – wie bei einer Texteingabe (im Verlauf
+  als „gesprochen“ markiert).
+- **Alles lokal:** Wake Word, Sprachaktivitätserkennung, Spracherkennung und Sprachausgabe laufen auf diesem
+  PC. Ins Internet geht nur, was die Cloud-Richtlinie für das Sprachmodell ohnehin erlaubt.
+- **Keine Freigabe per Zuruf:** Aktionen der Stufe 3 werden im Sprachmodus nie per Sprache bestätigt – ein
+  verhörtes „Ja“ darf nichts auslösen. J.A.R.V.I.S. sagt, dass eine Bestätigung nötig ist; freigegeben wird
+  im HUD-Dialog bzw. im Terminal. Ist kein HUD offen, wird abgelehnt.
+- **Unterbrechen:** Wake Word während einer Antwort, Stopp-Knopf im HUD oder Not-Aus brechen die laufende
+  Antwort sofort ab.
+- Die Spracherkennung kann sich verhören. Der Charakter-Prompt weist das Modell im Sprachmodus an, bei
+  unklaren Anfragen nachzufragen; die eigentliche Schutzschicht bleiben die Berechtigungsstufen.
+
 ## Selbstveränderung
 
 J.A.R.V.I.S. hat in Phase 1 kein Werkzeug, um seinen eigenen Code oder diese Regeln zu ändern.
@@ -73,7 +94,8 @@ Tests und ausdrücklicher Freigabe.
 
 ## Noch nicht umgesetzt (ehrlich)
 
-- Mikrofon-/Kamera-Abschaltung: entfällt, solange es keine Mikrofon-/Kamerafunktion gibt (Phase 2/6);
-  wird mit diesen Phasen als Hardware-nahe Sperre + sichtbare Anzeige im HUD gebaut.
+- Kamera-Abschaltung: entfällt, solange es keine Kamerafunktion gibt (Phase 6). Mikrofon-Schalter siehe oben.
+- Sprecherkennung (nur die Stimme des Nutzers akzeptieren): nicht vorhanden. Wer im Raum „Hey Jarvis“ sagt,
+  kann Fragen stellen und Aktionen der Stufen 1–2 auslösen; Stufe 3 braucht weiterhin die Bestätigung am Bildschirm.
 - Zusätzliche Authentifizierung für Stufe 4 (z. B. Windows Hello) – Stufe 4 ist bis dahin blockiert.
 - Begrenzung autonomer Aktionen pro Zeitraum – relevant ab Phase 7 (Eigeninitiative).

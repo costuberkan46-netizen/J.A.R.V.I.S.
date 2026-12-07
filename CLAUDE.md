@@ -58,5 +58,9 @@ python scripts/bench.py
 ```
 
 ## Aktueller Stand
-Phase 1 fertig (v0.1.0) und auf dem Windows-Zielsystem lauffähig (GPU bestätigt, 49,7 Token/s). Validierung der Antwortqualität läuft.
-Nächster Schritt laut PROGRESS.md: Validierung + Messung auf dem Zielsystem, dann Phase 2 (Voice).
+Phase 1 fertig (v0.1.0) und auf dem Windows-Zielsystem lauffähig (GPU bestätigt, 49,7 Token/s).
+Phase 2 (Voice) als erste Fassung gebaut (`jarvis/voice/`), vom Nutzer erstmals getestet: Ende der Rede →
+erstes Audio ≈ 2,4 s, Ziel 1,5 s verfehlt (STT auf CPU ~1,4 s). Stimme jetzt Pocket TTS „stuart_bell“, Tempo 1,05,
+ohne Pausenkürzen (Nutzerwahl: Schnitte klangen unsauber); Pocket liest keine Ziffern → `spell_out`.
+Ollama: Kontext 8192 Token (sonst Abschneiden der Persona), Modell wird beim Start vorgeladen.
+Nächste Schritte laut PROGRESS.md: neue Stimme im echten Gespräch prüfen, STT-Latenz senken (GPU-Weg nur nach Freigabe).

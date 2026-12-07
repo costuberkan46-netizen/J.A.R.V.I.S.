@@ -21,6 +21,8 @@ from typing import Any
 
 PS_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
+$ProgressPreference = 'SilentlyContinue'
+[Console]::OutputEncoding = [Text.Encoding]::UTF8
 $r = @{}
 try { $r.name = (Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch 'Basic|Remote|Virtual|Meta' } | Select-Object -First 1).Name } catch {}
 try {
@@ -82,10 +84,12 @@ def parse(raw: str) -> dict[str, Any] | None:
 
 def _query() -> dict[str, Any] | None:
     enc = base64.b64encode(PS_SCRIPT.encode("utf-16-le")).decode()
+    # stderr verwerfen: PowerShell 5.1 schreibt dort Fortschrittsmeldungen als CLIXML in der OEM-Codepage
+    # („Module werden für erstmalige Verwendung vorbereitet“) – deren Dekodierung ließ die Abfrage scheitern.
     out = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", enc],
-                         capture_output=True, text=True, timeout=10,
+                         stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10,
                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
-    return parse(out.stdout.strip())
+    return parse(out.stdout.decode("utf-8", errors="replace").strip())
 
 
 def gpu_info(max_age_s: float = 8.0) -> dict[str, Any] | None:

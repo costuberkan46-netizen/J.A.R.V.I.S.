@@ -122,11 +122,19 @@ class ModelRouter:
     async def is_available(self, c: RouteCandidate) -> bool:
         now = time.monotonic()
         cached = self._avail.get(c.ref)
-        if cached and now - cached[0] < self.ttl:
+        # „nicht verfügbar“ nur kurz merken: startet Ollama gerade, soll die nächste Frage es wieder versuchen
+        if cached and now - cached[0] < (self.ttl if cached[1] else min(self.ttl, 3.0)):
             return cached[1]
         ok = await c.provider.has_model(c.model)
         self._avail[c.ref] = (now, ok)
         return ok
+
+    def candidate(self, tier: str) -> RouteCandidate | None:
+        return self._candidate(tier)
+
+    def reset(self) -> None:
+        """Verfügbarkeit neu prüfen (z. B. nachdem Ollama gestartet wurde)."""
+        self._avail.clear()
 
     def mark_failed(self, c: RouteCandidate) -> None:
         self._avail[c.ref] = (time.monotonic(), False)

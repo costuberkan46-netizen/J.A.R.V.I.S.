@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import datetime as dt
+import locale
 import platform
 import socket
 import time
@@ -13,6 +14,23 @@ import psutil
 
 from ..security import Level
 from .base import ToolContext, ToolRegistry, ToolResult, schema
+
+
+def tz_name(now: dt.datetime) -> str:
+    """Name der Zeitzone, auch wenn eine Bibliothek die C-Locale verstellt hat (Windows liefert den Namen
+    dann als falsch dekodierte ANSI-Bytes, z. B. „Mitteleurop\\udce4ische Zeit“)."""
+    name = now.tzname() or ""
+    if any("\udc80" <= ch <= "\udcff" for ch in name):
+        try:
+            name = name.encode("utf-8", "surrogateescape").decode(locale.getencoding(), "replace")
+        except (LookupError, UnicodeError):
+            name = ""
+    if not name:
+        off = now.utcoffset() or dt.timedelta(0)
+        mins = int(off.total_seconds() // 60)
+        name = f"UTC{'+' if mins >= 0 else '-'}{abs(mins) // 60:02d}:{abs(mins) % 60:02d}"
+    return name
+
 
 GB = 1024 ** 3
 
@@ -173,7 +191,7 @@ def register(reg: ToolRegistry) -> None:
     _prime_cpu()
 
     @reg.tool("system_status", "Aktuelle Messwerte des Computers: bereits ausgewertete Auffälligkeiten "
-              "(findings), CPU, RAM, Datenträger, Grafikkarte (Auslastung, VRAM), Temperaturen (falls vom System "
+              "(findings), CPU, RAM, Datenträger (freier und belegter Platz je Laufwerk), Grafikkarte (Auslastung, VRAM), Temperaturen (falls vom System "
               "geliefert), Akku, Zeit seit dem Systemstart und die Prozesse mit der höchsten CPU-Last.",
               schema(), Level.READ, category="system")
     async def system_status(ctx: ToolContext, args: dict[str, Any]) -> ToolResult:
@@ -207,4 +225,4 @@ def register(reg: ToolRegistry) -> None:
         now = dt.datetime.now().astimezone()
         days = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
         return ToolResult(True, {"iso": now.isoformat(timespec="seconds"), "weekday": days[now.weekday()],
-                                 "timezone": str(now.tzinfo)})
+                                 "timezone": tz_name(now)})

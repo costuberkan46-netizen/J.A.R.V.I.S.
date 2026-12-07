@@ -37,6 +37,7 @@ async def chat(args: argparse.Namespace) -> None:
     from .core import Jarvis
 
     jarvis = Jarvis()
+    warm = asyncio.create_task(jarvis.warmup())  # Modell vorab laden, während der Nutzer tippt
     conv: int | None = None
     from .version import build_label
 
@@ -124,6 +125,7 @@ async def chat(args: argparse.Namespace) -> None:
             except KeyboardInterrupt:
                 print(c("dim", "\n  Unterbrochen."))
     finally:
+        warm.cancel()
         await jarvis.aclose()
 
 
@@ -175,7 +177,9 @@ def serve(args: argparse.Namespace) -> int:
     print(c("dim", "Dieses Fenster offen lassen. Beenden mit Strg+C oder Fenster schließen."))
     if args.open:
         _open_when_ready(url, host, port)
-    uvicorn.run(create_app(), host=host, port=port, log_level="warning")
+    if args.voice:
+        print(c("dim", "Sprachmodus wird geladen (einige Sekunden) – Wake Word „Hey Jarvis“. Mikrofon-Schalter im HUD."))
+    uvicorn.run(create_app(voice=args.voice), host=host, port=port, log_level="warning")
     return 0
 
 
@@ -249,6 +253,7 @@ async def doctor(args: argparse.Namespace) -> int:
     if installed is not None:
         await _check_gpu(s.ollama_url, s.model_fast, line)
 
+    _doctor_voice(s, line)
     line(None, "Not-Aus", "AKTIV" if s.killswitch_path.exists() else "bereit")
     line(None, "HUD-Zugang", f"http://{s.host}:{s.port}/?token=…  (Token in {s.data_dir / 'api_token'})")
     for p in providers.values():
@@ -258,12 +263,34 @@ async def doctor(args: argparse.Namespace) -> int:
     return 0 if problems == 0 else 1
 
 
+def _doctor_voice(s, line) -> None:
+    """Sprachsteuerung ist optional: Fehlendes wird als Hinweis gezeigt, nicht als Fehler gezählt."""
+    from .voice.models import missing_packages, status
+
+    miss = missing_packages()
+    if miss:
+        line(None, "Sprachsteuerung", f"Pakete fehlen ({', '.join(miss)}) – optional: "
+             "python -m pip install -e \".[voice]\"")
+        return
+    for m in status(s):
+        line(True if m.present else None, f"Sprache {m.kind}: {m.name}", "" if m.present else "jarvis voice setup")
+    try:
+        from .voice.audio import device_name, resolve_device
+
+        dev = resolve_device(s.voice_input_device, "input")
+        line(True, "Mikrofon", device_name(dev, "input") + ("" if s.voice_input_device else " (Windows-Standard)"))
+    except Exception as e:
+        line(False, "Mikrofon", str(e))
+    line(None, "Mikrofon-Schalter", "AUS (jarvis mic on)" if s.mic_off_path.exists() else "freigegeben")
+
+
 def _detect_gpu() -> str:
     try:
         if sys.platform == "win32":
             out = subprocess.run(["powershell", "-NoProfile", "-Command",
                                   "(Get-CimInstance Win32_VideoController).Name"],
-                                 capture_output=True, text=True, timeout=10).stdout
+                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, errors="replace",
+                                 timeout=10).stdout
         else:
             out = subprocess.run(["sh", "-c", "lspci 2>/dev/null | grep -iE 'vga|3d|display'"],
                                  capture_output=True, text=True, timeout=5).stdout
@@ -385,6 +412,7 @@ def main(argv: list[str] | None = None) -> int:
     p_srv.add_argument("--host")
     p_srv.add_argument("--port", type=int)
     p_srv.add_argument("--open", action="store_true", help="HUD im Browser öffnen")
+    p_srv.add_argument("--voice", action="store_true", help="Sprachmodus im Server starten (Mikrofon dieses PCs)")
     p_doc = sub.add_parser("doctor", help="Systemvoraussetzungen prüfen")
     p_doc.add_argument("--pull", action="store_true", help="Fehlende Ollama-Modelle nach Rückfrage laden")
     p_mem = sub.add_parser("memory", help="Gedächtnis verwalten")
@@ -392,6 +420,15 @@ def main(argv: list[str] | None = None) -> int:
     p_mem.add_argument("rest", nargs="*")
     p_kill = sub.add_parser("killswitch", help="Not-Aus an/aus")
     p_kill.add_argument("state", choices=["on", "off", "status"])
+    p_voice = sub.add_parser("voice", help="Sprachmodus (Wake Word „Hey Jarvis“) und Sprach-Hilfsbefehle")
+    p_voice.add_argument("action", nargs="?", default="run", choices=["run", "devices", "setup", "say", "test"],
+                         help="run = Sprachmodus (Standard), devices = Audiogeräte, setup = Modelle laden, "
+                              "say <text> = Stimme testen, test = Mikrofontest")
+    p_voice.add_argument("rest", nargs="*")
+    p_voice.add_argument("-v", "--verbose", action="store_true", help="Latenzen anzeigen")
+    p_voice.add_argument("--all", action="store_true", help="devices: alle Audio-Schnittstellen zeigen")
+    p_mic = sub.add_parser("mic", help="Mikrofon an/aus (wirkt sofort, auch auf laufende Sprachmodi)")
+    p_mic.add_argument("state", choices=["on", "off", "status"])
 
     args = ap.parse_args(argv)
     if args.cmd in (None, "chat"):
@@ -411,4 +448,19 @@ def main(argv: list[str] | None = None) -> int:
         elif args.state == "off" and s.killswitch_path.exists():
             s.killswitch_path.unlink()
         print("Not-Aus:", "AKTIV" if s.killswitch_path.exists() else "aus")
+    elif args.cmd == "voice":
+        from .voice.console import main as voice_main
+
+        return voice_main(args.action, args.rest, args.verbose, args.all)
+    elif args.cmd == "mic":
+        from .security import AuditLog
+
+        s = load_settings()
+        if args.state == "off":
+            s.mic_off_path.write_text("CLI\n", encoding="utf-8")
+            AuditLog(s.audit_path).write("mic_off", via="CLI")
+        elif args.state == "on" and s.mic_off_path.exists():
+            s.mic_off_path.unlink()
+            AuditLog(s.audit_path).write("mic_on", via="CLI")
+        print("Mikrofon:", "AUS" if s.mic_off_path.exists() else "freigegeben (aktiv, solange ein Sprachmodus läuft)")
     return 0

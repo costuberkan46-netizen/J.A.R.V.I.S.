@@ -116,6 +116,34 @@ class Jarvis:
             self._online = (time.monotonic(), val)
         return val
 
+    async def warmup(self) -> dict[str, Any]:
+        """Bereitet das Modell der Stufe fast vor: startet Ollama bei Bedarf und lädt das Modell vorab.
+
+        Ohne das lädt Ollama es erst bei der ersten Frage – von einer Festplatte bis zu 30 s.
+        """
+        from ..llm.ollama import OllamaProvider, ensure_running
+
+        c = self.router.candidate("fast")
+        if c is None:
+            return {"ok": False, "message": "Für die Stufe fast ist kein Modell eingestellt."}
+        started = False
+        if isinstance(c.provider, OllamaProvider):
+            res = await ensure_running(c.provider, self.settings.ollama_autostart)
+            if res not in ("running", "started"):
+                return {"ok": False, "message": res}
+            started = res == "started"
+        load = getattr(c.provider, "load", None)
+        if load is None:
+            return {"ok": True, "model": c.ref, "started": started, "load_s": None}
+        if not await c.provider.has_model(c.model):
+            return {"ok": False, "message": f"Modell {c.model} ist nicht installiert – `jarvis doctor --pull`."}
+        try:
+            secs = await load(c.model)
+        except ProviderError as e:
+            return {"ok": False, "message": str(e)}
+        self.router.reset()
+        return {"ok": True, "model": c.ref, "started": started, "load_s": round(secs, 1)}
+
     async def aclose(self) -> None:
         for p in self.providers.values():
             await p.aclose()
@@ -140,11 +168,13 @@ class Jarvis:
 
     # ------------------------------------------------------------------ Hauptablauf
     async def ask(self, text: str, conversation_id: int | None = None, confirmer: Confirmer | None = None,
-                  force_tier: str | None = None, images: list[str] | None = None) -> AsyncIterator[BrainEvent]:
+                  force_tier: str | None = None, images: list[str] | None = None,
+                  channel: str = "text") -> AsyncIterator[BrainEvent]:
+        """channel: „text“ (getippt) oder „voice“ (gesprochen, Antwort wird vorgelesen)."""
         t_start = time.perf_counter()
         if conversation_id is None:
             conversation_id = self.memory.new_conversation(text[:60])
-        self.memory.add_message(conversation_id, "user", text)
+        self.memory.add_message(conversation_id, "user", text, {"channel": channel} if channel != "text" else None)
         yield BrainEvent("state", {"state": "thinking", "conversation_id": conversation_id})
 
         decision, hits, online = await asyncio.gather(
@@ -171,7 +201,8 @@ class Jarvis:
         tool_specs = self.registry.specs()
         system = build_system_prompt(self.settings.user_name, RuntimeContext(
             model=cand.ref, tier=cand.tier, online=online, tool_names=[t.name for t in tool_specs],
-            memories=[f"[{h.kind}, #{h.id}] {h.content}" for h in hits], killswitch=self.guard.killswitch))
+            memories=[f"[{h.kind}, #{h.id}] {h.content}" for h in hits], killswitch=self.guard.killswitch,
+            channel=channel))
         messages = [Message("system", system), *self._history(conversation_id),
                     Message("user", text, images=images or [])]
         ctx = ToolContext(self.settings, self.memory, self.guard, conversation_id)

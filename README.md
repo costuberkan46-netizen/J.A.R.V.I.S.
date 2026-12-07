@@ -4,8 +4,9 @@
 Marvel Cinematic Universe. Läuft auf dem eigenen PC (AMD-tauglich), kann den Computer wirklich bedienen,
 merkt sich Dinge dauerhaft und fragt nach, bevor es etwas Folgenreiches tut.
 
-**Stand:** Phase 1 (Kern) – Textgespräch im Terminal und im HUD, Werkzeuge, Gedächtnis, Sicherheit.
-Sprache, Bildverständnis, Eigeninitiative und 3D folgen (siehe [ROADMAP.md](ROADMAP.md)).
+**Stand:** Phase 1 (Kern) und Phase 2 (Sprache, erste Fassung) – Text und Sprache im Terminal und im HUD,
+Wake Word „Hey Jarvis“, Werkzeuge, Gedächtnis, Sicherheit. Bildverständnis, Eigeninitiative und 3D folgen
+(siehe [ROADMAP.md](ROADMAP.md)).
 Was wirklich funktioniert und was nicht: [PROGRESS.md](PROGRESS.md).
 
 ## Einrichtung unter Windows 11 (Schritt für Schritt)
@@ -69,6 +70,25 @@ gestreamt. Links echte Systemwerte, rechts Modellstatus, Gedächtnis und eine Ak
 Werkzeugaufrufe. Aktionen ab Stufe 3 öffnen einen Bestätigungsdialog. „Stopp“ bricht eine Antwort ab,
 „Not-Aus“ sperrt alle verändernden Aktionen.
 
+**Sprache** (`jarvis_voice.bat` = HUD mit Sprache, oder `.\jarvis.cmd voice -v` im Terminal): „Hey Jarvis“
+sagen, nach dem kurzen Ton die Frage stellen. J.A.R.V.I.S. antwortet gesprochen und hört danach noch einige
+Sekunden auf eine Folgefrage, ohne dass das Wake Word nötig ist. Ins Wort fallen: einfach erneut „Hey Jarvis“.
+Gespräch beenden: „Nein, danke“, „Das war's“, „Stopp“ (sofort zurück in Bereitschaft) oder „Ciao“ / „Gute
+Nacht“ (kurze Antwort, dann Bereitschaft) – oder **Stopp** im HUD. Beim Start lädt J.A.R.V.I.S. das
+Sprachmodell vorab und startet Ollama, falls es noch nicht läuft.
+Oben im HUD zeigt **MIC LIVE** an, dass das Mikrofon offen ist; ein Klick darauf schaltet es ab (**MIC AUS**).
+Aktionen, die eine Bestätigung brauchen, werden nie per Sprache freigegeben, sondern im HUD-Dialog.
+Erste Schritte:
+```powershell
+.\jarvis.cmd voice devices     # welches Mikrofon? In .env: JARVIS_VOICE_INPUT_DEVICE=<Nummer oder Namensteil>
+.\jarvis.cmd voice test        # einen Satz sprechen: Pegel + erkannter Text
+.\jarvis.cmd voice say "Guten Abend, Sir."   # Stimme anhören
+```
+Die Stimme ist „stuart_bell“ aus Pocket TTS (Kyutai), lokal auf dem Prozessor. Tempo und Stimme lassen sich in
+`.env` ändern (`JARVIS_VOICE_POCKET_SPEED`, `JARVIS_VOICE_POCKET_VOICE`); mit `JARVIS_VOICE_TTS_ENGINE=piper` gibt
+es die ältere Piper-Stimme. Das erste Laden nach `update.cmd` lädt PyTorch (≈ 200 MB) und das Stimmmodell herunter.
+Alles läuft lokal; Audio wird nicht gespeichert (siehe [SECURITY.md](SECURITY.md)).
+
 **Terminal** (`jarvis_chat.bat` oder `.\jarvis.cmd chat -v`): Befehle `/status`, `/neu`, `/stufe fast|smart|cloud|auto`,
 `/merken <text>`, `/gedächtnis [suche]`, `/vergessen <id>`, `/notaus`, `/notaus aus`, `/ende`.
 
@@ -91,6 +111,10 @@ eingeben. Wichtig ist der Punkt mit Backslash am Anfang (`.\`):
 .\jarvis.cmd serve --open           # HUD im Browser
 .\jarvis.cmd memory list            # Gedächtnis anzeigen (auch: search, export, import, delete, reindex, wipe)
 .\jarvis.cmd killswitch on          # Not-Aus (off / status)
+.\jarvis.cmd voice                  # Sprachmodus im Terminal (devices, setup, test, say "…")
+.\jarvis.cmd mic off                # Mikrofon sperren (on / status), wirkt sofort
+.\jarvis.cmd serve --open --voice   # HUD mit Sprache
+.\.venv\Scripts\python.exe scripts\bench_voice.py   # Sprache messen (--mic: mit eigener Stimme)
 .\.venv\Scripts\python.exe scripts\bench.py   # Latenz und Gedächtnis auf diesem PC messen
 .\.venv\Scripts\python.exe -m pytest          # Tests
 ```

@@ -15,7 +15,7 @@ def build_providers(settings: Settings) -> dict[str, LLMProvider]:
 
     providers: dict[str, LLMProvider] = {
         "ollama": OllamaProvider(settings.ollama_url, think=settings.ollama_think,
-                                 keep_alive=settings.ollama_keep_alive),
+                                 keep_alive=settings.ollama_keep_alive, num_ctx=settings.ollama_num_ctx),
     }
     if settings.openai_compat_url:  # z.B. LM Studio: http://127.0.0.1:1234/v1
         providers["local"] = OpenAICompatProvider(settings.openai_compat_url, settings.openai_compat_key,

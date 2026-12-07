@@ -37,6 +37,7 @@ eigene asyncio-Tasks oder Subprozesse angebunden und kommunizieren über dieselb
 | `jarvis/tools/` | Werkzeuge mit Schema, Berechtigungsstufe, Prüfung des Ergebnisses | Plug-in-Module mit `register()` |
 | `jarvis/security/` | Stufen, Bestätigung, Not-Aus, Audit-Log, Untrusted-Markierung | – |
 | `jarvis/server/` | FastAPI: REST, WebSocket, HUD-Auslieferung | – |
+| `jarvis/voice/` | Sprache: Mikrofon/Lautsprecher, Wake Word, VAD, Spracherkennung, Sprachausgabe, Gesprächsablauf | jeder Baustein einzeln (siehe unten) |
 | `jarvis/cli.py` | Chat, Server, Diagnose (`doctor`), Gedächtnis, Not-Aus | – |
 
 ## Datenfluss einer Anfrage
@@ -80,9 +81,9 @@ automatisch; `JARVIS_OLLAMA_KEEP_ALIVE` steuert das. Die tatsächlichen Werte mi
   wirklich im VRAM liegt.
 - Alternative ohne Ollama: **LM Studio** (llama.cpp mit Vulkan) über den Anbieter `local`
   (`JARVIS_OPENAI_COMPAT_URL`).
-- Für Phase 2 (Spracherkennung) ist **whisper.cpp mit Vulkan** der wahrscheinlichste AMD-taugliche
-  Weg; faster-whisper (CTranslate2) läuft auf AMD unter Windows nicht offiziell. Wird zu Beginn von
-  Phase 2 gemessen.
+- Spracherkennung (Phase 2): faster-whisper rechnet auf dem Prozessor (CTranslate2 unterstützt keine
+  AMD-GPU unter Windows). Messwerte auf dem Zielsystem: PROGRESS.md. GPU-Alternative: whisper.cpp mit
+  Vulkan – offizielle Windows-Builds gibt es nur für CPU/CUDA, also selbst übersetzen.
 
 ## Gedächtnis
 
@@ -120,9 +121,41 @@ def register(reg):
 ```
 Danach in `jarvis/tools/__init__.py` eintragen und einen Test in `tests/` ergänzen.
 
+## Sprache (Phase 2)
+
+```
+Mikrofon (sounddevice, 16 kHz, 80-ms-Blöcke)
+   │  Bereitschaft: jeder Block → Wake Word (openWakeWord „hey_jarvis“, ONNX)
+   ▼  Zuhören: Blöcke → Silero-VAD (32 ms) → UtteranceRecorder (Vorlauf 300 ms, Ende nach 700 ms Stille)
+Spracherkennung (faster-whisper, Prozessor, int8) ──► Halluzinationsfilter ──► Jarvis.ask(channel="voice")
+   Text-Deltas ──► SentenceChunker ──► clean_for_speech ──► Pocket TTS (Rückfall Piper) ──► Lautsprecher
+                  (Synthese des nächsten Satzes läuft, während der aktuelle spielt)
+   danach: Nachlauf (Folgefrage ohne Wake Word) ──► Bereitschaft
+```
+
+| Datei | Aufgabe | Austauschbar durch |
+|---|---|---|
+| `voice/audio.py` | Mikrofon (Warteschlange, Umrechnung auf 16 kHz), unterbrechbare Wiedergabe, Hinweistöne, Geräteauswahl | – |
+| `voice/wakeword.py` | openWakeWord, Schwelle, Reset nach Erkennung | eigenes „Jarvis“-Modell (.onnx) |
+| `voice/vad.py` | Silero-VAD (Streaming) + Aufnahmelogik als reine Zustandsmaschine | – |
+| `voice/stt.py` | faster-whisper, Sprachwahl de/en/auto, Halluzinationsfilter | whisper.cpp (Vulkan) als Server |
+| `voice/tts.py` | Pocket TTS (Stimme `stuart_bell`, Aussprachehilfen, Tempo per WSOLA, optional Atem kürzen); Piper als Rückfall mit Lautschrift für „Sir“/„Jarvis“ | Cloud-TTS |
+| `voice/speech_text.py` | Satzzerlegung des Streams, Markdown/Code/URLs entfernen, Abkürzungen/Einheiten ausschreiben, Zahlen/Daten/Uhrzeiten als Wörter (`spell_out`), Gesprächsende erkennen | – |
+| `voice/service.py` | Zustandsmaschine Bereitschaft → Zuhören → Erkennen → Denken/Sprechen → Nachlauf, Barge-in, Mikrofon-Schalter | – |
+| `voice/console.py` | `jarvis voice` (Terminal), Geräte, Einrichtung, Stimm- und Mikrofontest | – |
+
+- **Persönlichkeit:** `Jarvis.ask(..., channel="voice")` ergänzt den Systemprompt um eine Beschreibung der
+  gesprochenen Gesprächsform (kurz, keine Listen/Markdown, bei möglichen Hörfehlern nachfragen).
+- **Echo:** Während der Wiedergabe wird nicht aufgenommen; nach der Antwort werden 250 ms Nachhall ignoriert.
+  Unterbrechen nur über das Wake Word (nicht über beliebige Sprache), solange es keine Echounterdrückung gibt.
+- **HUD:** `serve --voice` startet den Dienst im Serverprozess; Ereignisse (`voice_state`, `voice_transcript`,
+  `voice_mic`, Antworttext mit `source: "voice"`) gehen per WebSocket an alle offenen HUD-Fenster,
+  Bestätigungen kommen von dort zurück (`Hub` in `server/app.py`).
+- **AMD/Windows:** Alle Sprachbausteine laufen auf dem Prozessor (ONNX Runtime, CTranslate2) – keine
+  CUDA-Abhängigkeit. Die Grafikkarte bleibt dem Sprachmodell vorbehalten. Spracherkennung auf der GPU
+  wäre whisper.cpp mit Vulkan (selbst übersetzt); erst sinnvoll, falls die Prozessor-Latenz nicht reicht.
+
 ## Geplante Ergänzungen der Architektur
-- **Voice-Dienst** (Phase 2): Mikrofon → VAD → Wake Word → STT → `Jarvis.ask` → Satz-Chunking → TTS →
-  Lautsprecher; Barge-in über Abbruch des laufenden `ask`-Tasks (bereits im WebSocket umgesetzt).
 - **Monitor-Dienst** (Phase 7): periodische Sensorik → Ereignisse mit Priorität → Benachrichtigungs-
   Richtlinie (Ruhezeiten, Nicht-stören) → HUD/Voice.
 - **Desktop-Hülle** (Phase 4): Tauri oder Browser im App-/Kiosk-Modus um das bestehende HUD.

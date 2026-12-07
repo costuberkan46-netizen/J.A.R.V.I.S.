@@ -78,6 +78,10 @@ class Settings:
     ollama_url: str = "http://127.0.0.1:11434"
     ollama_think: bool = False
     ollama_keep_alive: str = "30m"
+    # Kontextlänge in Token. Ollama nimmt sonst je nach VRAM nur 4096 und schneidet längere Anfragen vorne ab –
+    # dabei gingen Persönlichkeit und Regeln verloren (Systemanweisung + Werkzeuge + Ergebnis ≈ 4–5 k Token).
+    ollama_num_ctx: int = 8192
+    ollama_autostart: bool = True  # Ollama beim Start von J.A.R.V.I.S. starten, falls installiert und nicht aktiv
     openai_compat_url: str = ""
     openai_compat_key: str = ""
     anthropic_api_key: str = ""
@@ -100,6 +104,38 @@ class Settings:
 
     history_messages: int = 20
     memory_results: int = 5
+
+    # Sprache (Phase 2)
+    voice_input_device: str = ""   # leer = Windows-Standard; sonst Nummer oder Teil des Gerätenamens
+    voice_output_device: str = ""
+    voice_wake_word: str = "hey_jarvis"  # vortrainiertes openWakeWord-Modell oder Pfad zu einer .onnx-Datei
+    voice_wake_threshold: float = 0.5
+    voice_stt_model: str = "small"
+    voice_stt_compute: str = "int8"
+    voice_stt_beam_size: int = 1
+    voice_stt_threads: int = 0     # 0 = Anzahl physischer Kerne
+    voice_language: str = "de"     # de | en | auto
+    voice_tts_engine: str = "auto"  # auto (Pocket TTS, falls installiert) | pocket | piper
+    voice_pocket_voice: str = "stuart_bell"  # Stimme aus dem Pocket-TTS-Katalog, vom Nutzer gewählt
+    voice_pocket_speed: float = 1.05  # Tempo ohne Tonhöhenänderung; vom Nutzer gewählt (1,1 war zu schnell)
+    voice_pocket_max_pause_ms: int = 0  # Atemgeräusche/Pausen auf diese Länge kürzen; 0 = aus (Schnitte klangen unsauber)
+    voice_tts_de: str = "de_DE-thorsten-medium"  # Piper; high klingt besser, braucht aber ~6× länger
+    voice_tts_en: str = "en_GB-alan-medium"
+    voice_tts_speed: float = 1.0
+    voice_end_silence_ms: int = 700
+    voice_followup_s: float = 6.0
+    voice_listen_timeout_s: float = 6.0
+    voice_max_utterance_s: float = 20.0
+    voice_barge_in: bool = True
+    voice_earcons: bool = True
+
+    @property
+    def models_dir(self) -> Path:
+        return self.data_dir / "models"
+
+    @property
+    def mic_off_path(self) -> Path:
+        return self.data_dir / "MIC_OFF"
 
     @property
     def db_path(self) -> Path:
@@ -139,6 +175,8 @@ def load_settings(env_file: Path | None = None, overrides: dict[str, str] | None
         ollama_url=(g("JARVIS_OLLAMA_URL") or Settings.ollama_url).rstrip("/"),
         ollama_think=_bool(g("JARVIS_OLLAMA_THINK"), False),
         ollama_keep_alive=g("JARVIS_OLLAMA_KEEP_ALIVE") or "30m",
+        ollama_num_ctx=max(2048, _int(g("JARVIS_OLLAMA_NUM_CTX"), Settings.ollama_num_ctx)),
+        ollama_autostart=_bool(g("JARVIS_OLLAMA_AUTOSTART"), True),
         openai_compat_url=(g("JARVIS_OPENAI_COMPAT_URL") or "").rstrip("/"),
         openai_compat_key=g("JARVIS_OPENAI_COMPAT_KEY") or "",
         anthropic_api_key=g("ANTHROPIC_API_KEY") or "",
@@ -154,7 +192,34 @@ def load_settings(env_file: Path | None = None, overrides: dict[str, str] | None
         api_token=g("JARVIS_API_TOKEN") or "",
         history_messages=_int(g("JARVIS_HISTORY_MESSAGES"), 20),
         memory_results=_int(g("JARVIS_MEMORY_RESULTS"), 5),
+        voice_input_device=g("JARVIS_VOICE_INPUT_DEVICE") or "",
+        voice_output_device=g("JARVIS_VOICE_OUTPUT_DEVICE") or "",
+        voice_wake_word=g("JARVIS_VOICE_WAKE_WORD") or Settings.voice_wake_word,
+        voice_wake_threshold=_float(g("JARVIS_VOICE_WAKE_THRESHOLD"), Settings.voice_wake_threshold),
+        voice_stt_model=g("JARVIS_VOICE_STT_MODEL") or Settings.voice_stt_model,
+        voice_stt_compute=g("JARVIS_VOICE_STT_COMPUTE") or Settings.voice_stt_compute,
+        voice_stt_beam_size=max(1, _int(g("JARVIS_VOICE_STT_BEAM_SIZE"), Settings.voice_stt_beam_size)),
+        voice_stt_threads=max(0, _int(g("JARVIS_VOICE_STT_THREADS"), 0)),
+        voice_language=(g("JARVIS_VOICE_LANGUAGE") or "de").lower(),
+        voice_tts_engine=(g("JARVIS_VOICE_TTS_ENGINE") or "auto").lower(),
+        voice_pocket_voice=g("JARVIS_VOICE_POCKET_VOICE") or Settings.voice_pocket_voice,
+        voice_pocket_speed=min(1.6, max(0.7, _float(g("JARVIS_VOICE_POCKET_SPEED"), Settings.voice_pocket_speed))),
+        voice_pocket_max_pause_ms=max(0, _int(g("JARVIS_VOICE_POCKET_MAX_PAUSE_MS"),
+                                              Settings.voice_pocket_max_pause_ms)),
+        voice_tts_de=g("JARVIS_VOICE_TTS_DE") or Settings.voice_tts_de,
+        voice_tts_en=g("JARVIS_VOICE_TTS_EN") or Settings.voice_tts_en,
+        voice_tts_speed=min(2.0, max(0.5, _float(g("JARVIS_VOICE_TTS_SPEED"), 1.0))),
+        voice_end_silence_ms=max(200, _int(g("JARVIS_VOICE_END_SILENCE_MS"), Settings.voice_end_silence_ms)),
+        voice_followup_s=max(0.0, _float(g("JARVIS_VOICE_FOLLOWUP_S"), Settings.voice_followup_s)),
+        voice_listen_timeout_s=max(1.0, _float(g("JARVIS_VOICE_LISTEN_TIMEOUT_S"), Settings.voice_listen_timeout_s)),
+        voice_max_utterance_s=max(3.0, _float(g("JARVIS_VOICE_MAX_UTTERANCE_S"), Settings.voice_max_utterance_s)),
+        voice_barge_in=_bool(g("JARVIS_VOICE_BARGE_IN"), True),
+        voice_earcons=_bool(g("JARVIS_VOICE_EARCONS"), True),
     )
+    if s.voice_language not in {"de", "en", "auto"}:
+        s.voice_language = "de"
+    if s.voice_tts_engine not in {"auto", "pocket", "piper"}:
+        s.voice_tts_engine = "auto"
     if s.cloud_policy not in {"never", "ask", "auto"}:
         s.cloud_policy = "ask"
     if not s.api_token:

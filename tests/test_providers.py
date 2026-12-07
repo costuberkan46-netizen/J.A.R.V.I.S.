@@ -100,3 +100,64 @@ def test_openai_compat_tool_call_deltas():
     evs = drain(p.chat("m", [Message("user", "hi")], TOOLS))
     tc = next(e for e in evs if e.kind == "tool_calls").tool_calls[0]
     assert (tc.id, tc.name, tc.arguments) == ("c9", "get_datetime", {"x": 2})
+
+
+def test_ollama_sends_num_ctx_and_preloads():
+    seen = []
+
+    def handler(req: httpx.Request):
+        if req.url.path == "/api/tags":
+            return httpx.Response(200, json={"models": [{"name": "qwen3:8b"}]})
+        body = json.loads(req.content)
+        seen.append((req.url.path, body))
+        if req.url.path == "/api/generate":
+            return httpx.Response(200, json={"model": "qwen3:8b", "done": True})
+        return httpx.Response(200, content=json.dumps({"message": {"content": "Ja."}, "done": True}) + "\n")
+
+    p = OllamaProvider(transport=httpx.MockTransport(handler), num_ctx=8192)
+    assert asyncio.run(p.load("qwen3:8b")) >= 0
+    drain(p.chat("qwen3:8b", [Message("user", "u")]))
+    gen, chat = seen
+    # Vorladen ohne Prompt, mit derselben Kontextlänge wie die Anfragen (sonst lädt Ollama neu)
+    assert gen[0] == "/api/generate" and "prompt" not in gen[1] and gen[1]["options"]["num_ctx"] == 8192
+    assert chat[1]["options"] == {"num_ctx": 8192, "temperature": 0.6}
+
+
+def test_ollama_model_list_survives_busy_server():
+    calls = {"n": 0}
+
+    def handler(req: httpx.Request):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            return httpx.Response(200, json={"models": [{"name": "qwen3:8b"}]})
+        return httpx.Response(500, json={"error": "busy"})  # Ollama lädt gerade ein Modell
+
+    p = OllamaProvider(transport=httpx.MockTransport(handler))
+    assert asyncio.run(p.list_models()) == ["qwen3:8b"]
+    assert asyncio.run(p.has_model("qwen3:8b"))  # zuletzt bekannte Liste statt „nicht verfügbar“
+
+    fresh = OllamaProvider(transport=httpx.MockTransport(lambda r: httpx.Response(500)))
+    assert not asyncio.run(fresh.has_model("qwen3:8b"))  # ohne frühere Liste: ehrlich nicht verfügbar
+
+
+def test_ensure_running_starts_ollama_and_confirms(monkeypatch):
+    from jarvis.llm import ollama as mod
+    state = {"up": False, "cmd": None}
+
+    def handler(req: httpx.Request):
+        if not state["up"]:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(200, json={"models": []})
+
+    def fake_popen(cmd, **kw):
+        state["cmd"] = cmd
+        state["up"] = True
+
+    monkeypatch.setattr(mod, "find_ollama", lambda: ["ollama", "serve"])
+    monkeypatch.setattr(mod.subprocess, "Popen", fake_popen)
+    p = OllamaProvider(transport=httpx.MockTransport(handler))
+    assert asyncio.run(mod.ensure_running(p, autostart=False)).startswith("Ollama läuft nicht")
+    assert state["cmd"] is None
+    assert asyncio.run(mod.ensure_running(p, autostart=True)) == "started"
+    assert state["cmd"] == ["ollama", "serve"]
+    assert asyncio.run(mod.ensure_running(p)) == "running"
